@@ -29,6 +29,12 @@ A árvore raiz, os módulos Java e o MER vêm das decisões aprovadas recuperada
 
 Consulte [o backlog](docs/issues/README.md).
 
+## Acesso demonstrativo
+
+O login da banca é intencionalmente público. Selecione na tela um dos cinco perfis fictícios e utilize a senha `legatum-demo`. As contas estão documentadas em [autenticação e autorização](docs/architecture/authentication-authorization.md).
+
+Essas credenciais pertencem exclusivamente à demonstração e não devem ser reutilizadas em outros ambientes. O banco armazena somente o hash BCrypt da senha.
+
 ## Referências prioritárias
 
 Estas são as fontes número 1 de consulta do projeto nos temas correspondentes. Antes de definir requisitos técnicos ou implementar uma task relacionada, consulte primeiro a referência aplicável.
