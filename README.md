@@ -2,29 +2,30 @@
 
 Base estrutural do desafio D6 — Cartório digital, Hacklab Glina.
 
-O projeto está em implementação incremental conforme o backlog. A base inicial do frontend foi preparada na EP01; funcionalidades de negócio, migrations e pipelines pertencem às issues correspondentes.
+O projeto está em implementação incremental conforme o backlog. A base inicial do frontend foi preparada na EP01 e a infraestrutura, o banco e os pipelines foram preparados na EP02.
 
 ## Organização
 
 - `frontend/`: React, TypeScript, Vite e Tailwind CSS.
-- `backend/src/main/java/com/legatum/`: monólito modular por funcionalidade.
-- `backend/src/main/resources/db/migration/`: futuras migrations Flyway.
+- `backend/src/main/java/com/legatum/`: Spring Boot em monólito modular por funcionalidade.
+- `backend/src/main/resources/db/migration/`: migrations Flyway das 17 entidades do MER.
 - `backend/src/test/`: futuros testes.
-- `infra/`: futura infraestrutura Docker.
+- `docker-compose.yml`: PostgreSQL para desenvolvimento e validação local.
+- `infra/`: reserva para infraestrutura adicional de deploy.
 - `docs/{requirements,architecture,references,validation}/`: documentação.
 - `docs/issues/`: 16 issues com tarefas e critérios de aceite.
 - `.github/ISSUE_TEMPLATE/`: modelo de tarefa.
-- `.github/workflows/`: reserva dos pipelines.
+- `.github/workflows/`: CI, promoção de `main` para `deploy` e geração de artefatos.
 
 ## Decisões
 
 Java 21, Spring Boot, JPA, PostgreSQL, Flyway, Docker e GitHub Actions. Cinco perfis, UUIDs, um papel por usuário, fotografia patrimonial, uma operação por processo, isolamento demonstrativo, JSONB seletivo, auditoria SHA-256 por sessão e IA pós-MVP.
 
-Branches planejadas: desenvolvimento, main e deploy. Promoção automática do mesmo commit validado de main para deploy. Não foram criados branches ou commits nesta preparação.
+Branches: desenvolvimento, main e deploy. O mesmo commit validado em `main` é promovido automaticamente para `deploy`.
 
-Os arquivos docker-compose.yml, .env.example, .gitignore e .github/workflows/{ci.yml,promotion.yml,deploy.yml} serão configurados em EP01/EP02. Não foram criados vazios para evitar configurações inválidas.
+Os arquivos `docker-compose.yml`, `.env.example`, `.gitignore` e `.github/workflows/{ci.yml,promotion.yml,deploy.yml}` são configurados na EP02. O MER aprovado está consolidado em `docs/requirements/mer-v1.md` e implementado em três migrations.
 
-A árvore raiz e os módulos Java vêm do contexto recuperado do chat Resumo do edital. Subpastas do frontend e dicionário completo do MER não foram recuperados. O guia 06-guia(1).md é apoio; as entregas obrigatórias continuam no enunciado. Parâmetros ausentes não foram inventados.
+A árvore raiz, os módulos Java e o MER vêm das decisões aprovadas recuperadas do contexto do projeto. O guia 06-guia(1).md é apoio; as entregas obrigatórias continuam no enunciado. Parâmetros ausentes não foram inventados.
 
 Consulte [o backlog](docs/issues/README.md).
 
