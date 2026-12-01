@@ -1,0 +1,68 @@
+name: Build deploy artifacts
+
+on:
+  push:
+    branches:
+      - deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Gerar artefatos do commit promovido
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Confirmar correspondência com main
+        run: |
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Gerar frontend
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Configurar Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Gerar backend
+        working-directory: backend
+        run: bash mvnw --batch-mode package -DskipTests
+
+      - name: Publicar artefatos do commit
+        uses: actions/upload-artifact@v6
+        with:
+          name: legatum-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            frontend/dist
+            backend/target/*.jar
+            !backend/target/*.jar.original
