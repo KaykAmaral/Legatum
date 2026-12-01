@@ -27,3 +27,13 @@ Os arquivos docker-compose.yml, .env.example, .gitignore e .github/workflows/{ci
 A árvore raiz e os módulos Java vêm do contexto recuperado do chat Resumo do edital. Subpastas do frontend e dicionário completo do MER não foram recuperados. O guia 06-guia(1).md é apoio; as entregas obrigatórias continuam no enunciado. Parâmetros ausentes não foram inventados.
 
 Consulte [o backlog](docs/issues/README.md).
+
+## Referências prioritárias
+
+Estas são as fontes número 1 de consulta do projeto nos temas correspondentes. Antes de definir requisitos técnicos ou implementar uma task relacionada, consulte primeiro a referência aplicável.
+
+- **Autorização e controle de acesso:** [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+- **Logs, auditoria e proteção de registros:** [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)
+- **Credenciais verificáveis:** [W3C Verifiable Credentials Data Model](https://www.w3.org/TR/vc-data-model/)
+
+As decisões específicas e os requisitos aprovados do Legatum continuam prevalecendo no escopo do produto. Essas referências devem orientar a implementação sem introduzir funcionalidades ou requisitos não previstos.
