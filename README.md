@@ -2,11 +2,11 @@
 
 Base estrutural do desafio D6 — Cartório digital, Hacklab Glina.
 
-Somente estrutura e planejamento. Nenhum código, migration SQL, dependência instalada ou pipeline executável.
+O projeto está em implementação incremental conforme o backlog. A base inicial do frontend foi preparada na EP01; funcionalidades de negócio, migrations e pipelines pertencem às issues correspondentes.
 
 ## Organização
 
-- `frontend/`: React, TypeScript e Tailwind; estrutura interna pendente.
+- `frontend/`: React, TypeScript, Vite e Tailwind CSS.
 - `backend/src/main/java/com/legatum/`: monólito modular por funcionalidade.
 - `backend/src/main/resources/db/migration/`: futuras migrations Flyway.
 - `backend/src/test/`: futuros testes.
