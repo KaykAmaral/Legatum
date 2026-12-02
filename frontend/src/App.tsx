@@ -6,6 +6,7 @@ const demoAccounts = [
   { label: 'Titular', email: 'titular@legatum.demo' },
   { label: 'Beneficiário', email: 'beneficiario@legatum.demo' },
   { label: 'Confirmador', email: 'confirmador@legatum.demo' },
+  { label: 'Confirmador 2', email: 'confirmador2@legatum.demo' },
   { label: 'Analista', email: 'analista@legatum.demo' },
   { label: 'Executor', email: 'executor@legatum.demo' },
 ]

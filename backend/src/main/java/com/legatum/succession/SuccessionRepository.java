@@ -110,6 +110,14 @@ class SuccessionRepository {
                 """, UUID.randomUUID(), sessionId, caseId, userId);
     }
 
+    boolean isAssigned(UUID caseId, UUID sessionId, UUID userId) {
+        var count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM case_assignments
+                WHERE case_id = ? AND session_id = ? AND user_id = ?
+                """, Integer.class, caseId, sessionId, userId);
+        return count != null && count > 0;
+    }
+
     Optional<EventTimelineRow> findEventForCase(UUID caseId, UUID sessionId) {
         return jdbc.query("""
                 SELECT event.reported_at, cases.created_at, cases.updated_at, cases.status

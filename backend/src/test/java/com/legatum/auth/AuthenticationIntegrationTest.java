@@ -43,6 +43,23 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
+    void authenticatesTheSecondPublicConfirmerAccount() throws Exception {
+        var login = mvc.perform(post("/api/auth/login")
+                        .with(csrf())
+                        .param("username",
+                                "00000000-0000-0000-0000-000000000001|confirmador2@legatum.demo")
+                        .param("password", "legatum-demo"))
+                .andExpect(status().isNoContent())
+                .andReturn();
+
+        var session = (MockHttpSession) login.getRequest().getSession(false);
+        mvc.perform(get("/api/auth/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("confirmador2@legatum.demo"))
+                .andExpect(jsonPath("$.role").value("CONFIRMER"));
+    }
+
+    @Test
     void rejectsAnInvalidPassword() throws Exception {
         mvc.perform(post("/api/auth/login")
                         .with(csrf())

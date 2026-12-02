@@ -23,10 +23,18 @@ class SuccessionController {
 
     private final SuccessionService succession;
     private final EvidenceService evidences;
+    private final ConfirmationService confirmations;
+    private final JurisdictionService jurisdictions;
 
-    SuccessionController(SuccessionService succession, EvidenceService evidences) {
+    SuccessionController(
+            SuccessionService succession,
+            EvidenceService evidences,
+            ConfirmationService confirmations,
+            JurisdictionService jurisdictions) {
         this.succession = succession;
         this.evidences = evidences;
+        this.confirmations = confirmations;
+        this.jurisdictions = jurisdictions;
     }
 
     @PostMapping("/succession-events")
@@ -88,5 +96,36 @@ class SuccessionController {
             @PathVariable UUID evidenceId,
             @Valid @RequestBody ReviewEvidenceRequest request) {
         return evidences.review(actor, caseId, evidenceId, request);
+    }
+
+    @PostMapping("/succession-cases/{caseId}/confirmations")
+    @ResponseStatus(HttpStatus.CREATED)
+    ConfirmationProgressView confirm(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID caseId,
+            @Valid @RequestBody SubmitConfirmationRequest request) {
+        return confirmations.confirm(actor, caseId, request);
+    }
+
+    @GetMapping("/succession-cases/{caseId}/confirmations")
+    ConfirmationProgressView confirmationProgress(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID caseId) {
+        return confirmations.findProgress(actor, caseId);
+    }
+
+    @PostMapping("/succession-cases/{caseId}/jurisdiction-opinion")
+    JurisdictionOpinionView evaluateJurisdiction(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID caseId) {
+        return jurisdictions.evaluate(actor, caseId);
+    }
+
+    @PostMapping("/succession-cases/{caseId}/analyst-review")
+    JurisdictionOpinionView reviewJurisdiction(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID caseId,
+            @Valid @RequestBody SubmitAnalystReviewRequest request) {
+        return jurisdictions.review(actor, caseId, request);
     }
 }
