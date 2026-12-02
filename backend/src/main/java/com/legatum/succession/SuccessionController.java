@@ -22,9 +22,11 @@ import jakarta.validation.Valid;
 class SuccessionController {
 
     private final SuccessionService succession;
+    private final EvidenceService evidences;
 
-    SuccessionController(SuccessionService succession) {
+    SuccessionController(SuccessionService succession, EvidenceService evidences) {
         this.succession = succession;
+        this.evidences = evidences;
     }
 
     @PostMapping("/succession-events")
@@ -61,5 +63,30 @@ class SuccessionController {
             @PathVariable UUID caseId,
             @Valid @RequestBody CaseAssignmentRequest request) {
         succession.assignProfessional(actor, caseId, request);
+    }
+
+    @PostMapping("/succession-cases/{caseId}/evidences")
+    @ResponseStatus(HttpStatus.CREATED)
+    EvidenceView submitEvidence(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID caseId,
+            @Valid @RequestBody SubmitEvidenceRequest request) {
+        return evidences.submit(actor, caseId, request);
+    }
+
+    @GetMapping("/succession-cases/{caseId}/evidences")
+    List<EvidenceView> findEvidences(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID caseId) {
+        return evidences.findAll(actor, caseId);
+    }
+
+    @PostMapping("/succession-cases/{caseId}/evidences/{evidenceId}/review")
+    EvidenceView reviewEvidence(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID caseId,
+            @PathVariable UUID evidenceId,
+            @Valid @RequestBody ReviewEvidenceRequest request) {
+        return evidences.review(actor, caseId, evidenceId, request);
     }
 }

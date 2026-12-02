@@ -161,6 +161,20 @@ public class SuccessionService {
                         "Beneficiário notificado",
                         "Uma notificação interna foi disponibilizada ao beneficiário.",
                         time)));
+        repository.findEvidenceTimeline(caseId, actor.sessionId()).forEach(evidence -> {
+            entries.add(new CaseTimelineEntry(
+                    "EVIDENCE_SUBMITTED",
+                    "Evidência documental enviada",
+                    "Tipo documental: " + evidence.type() + ". O conteúdo não é exposto na linha do tempo.",
+                    evidence.submittedAt()));
+            if (evidence.reviewedAt() != null) {
+                entries.add(new CaseTimelineEntry(
+                        "EVIDENCE_REVIEWED",
+                        "Evidência documental revisada",
+                        "Resultado de autenticidade: " + evidence.status() + ".",
+                        evidence.reviewedAt()));
+            }
+        });
         entries.add(new CaseTimelineEntry(
                 "CURRENT_STATUS",
                 "Estado atual: " + source.status(),
