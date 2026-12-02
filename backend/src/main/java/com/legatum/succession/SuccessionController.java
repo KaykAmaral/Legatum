@@ -24,14 +24,17 @@ class SuccessionController {
     private final SuccessionService succession;
     private final EvidenceService evidences;
     private final ConfirmationService confirmations;
+    private final JurisdictionService jurisdictions;
 
     SuccessionController(
             SuccessionService succession,
             EvidenceService evidences,
-            ConfirmationService confirmations) {
+            ConfirmationService confirmations,
+            JurisdictionService jurisdictions) {
         this.succession = succession;
         this.evidences = evidences;
         this.confirmations = confirmations;
+        this.jurisdictions = jurisdictions;
     }
 
     @PostMapping("/succession-events")
@@ -109,5 +112,20 @@ class SuccessionController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID caseId) {
         return confirmations.findProgress(actor, caseId);
+    }
+
+    @PostMapping("/succession-cases/{caseId}/jurisdiction-opinion")
+    JurisdictionOpinionView evaluateJurisdiction(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID caseId) {
+        return jurisdictions.evaluate(actor, caseId);
+    }
+
+    @PostMapping("/succession-cases/{caseId}/analyst-review")
+    JurisdictionOpinionView reviewJurisdiction(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID caseId,
+            @Valid @RequestBody SubmitAnalystReviewRequest request) {
+        return jurisdictions.review(actor, caseId, request);
     }
 }

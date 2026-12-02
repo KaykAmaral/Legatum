@@ -116,7 +116,7 @@ class SuccessionServiceIntegrationTest {
                     (id, code, version, name, required_confirmations,
                      requires_analyst_review, contest_period_hours,
                      redemption_penalty, effective_from)
-                VALUES (?, 'A', 1, 'Regra A de teste', 2, FALSE, 48, 0.0000,
+                VALUES (?, 'A', 90, 'Regra A de teste', 2, FALSE, 48, 0.0000,
                         NOW() - INTERVAL '30 days')
                 """, RULE_ID);
     }
@@ -126,7 +126,7 @@ class SuccessionServiceIntegrationTest {
         var event = report();
 
         assertThat(event.jurisdictionRuleId()).isEqualTo(RULE_ID);
-        assertThat(event.jurisdictionRuleVersion()).isEqualTo(1);
+        assertThat(event.jurisdictionRuleVersion()).isEqualTo(90);
         assertThat(event.cases()).hasSize(2);
         assertThat(event.cases()).extracting(SuccessionCaseView::status)
                 .containsOnly("AWAITING_DOCUMENTS");
@@ -224,7 +224,7 @@ class SuccessionServiceIntegrationTest {
 
     @Test
     void rejectsTheEventWhenNoApplicableRuleExists() {
-        jdbc.update("DELETE FROM jurisdiction_rules WHERE id = ?", RULE_ID);
+        jdbc.update("DELETE FROM jurisdiction_rules WHERE code = 'A'");
 
         assertThatThrownBy(this::report)
                 .isInstanceOf(SuccessionConflictException.class)

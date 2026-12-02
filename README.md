@@ -25,7 +25,22 @@ Branches: desenvolvimento, main e deploy. O mesmo commit validado em `main` é p
 
 Os arquivos `docker-compose.yml`, `.env.example`, `.gitignore` e `.github/workflows/{ci.yml,promotion.yml,deploy.yml}` são configurados na EP02. O MER aprovado está consolidado em `docs/requirements/mer-v1.md` e implementado em três migrations.
 
-A árvore raiz, os módulos Java e o MER vêm das decisões aprovadas recuperadas do contexto do projeto. O guia 06-guia(1).md é apoio; as entregas obrigatórias continuam no enunciado. Parâmetros ausentes não foram inventados.
+A árvore raiz, os módulos Java e o MER vêm das decisões aprovadas recuperadas do contexto do projeto. O guia 06-guia(1).md é apoio; as entregas obrigatórias continuam no enunciado. Parâmetros ausentes não são definidos silenciosamente: as premissas fictícias aprovadas ficam registradas neste README.
+
+### Premissas fictícias das jurisdições
+
+Os valores abaixo foram propostos e aprovados em 2 de dezembro de 2026 apenas
+para a demonstração. Eles não representam legislação ou orientação jurídica
+real.
+
+| Regra | Versão | Vigência inicial | Confirmações | Contestação | Revisão humana | Penalidade de resgate |
+| --- | ---: | --- | ---: | ---: | --- | ---: |
+| A | 1 | 01/01/2026 00:00 UTC | 2 | 48 horas | Não | 0% |
+| B | 1 | 01/01/2026 00:00 UTC | 2 | 72 horas | Obrigatória | 10% |
+
+A avaliação também exige documentação aprovada, ausência de contestação aberta
+e encerramento do prazo aplicável. Mudanças futuras devem criar uma nova versão
+da regra em vez de alterar retroativamente processos existentes.
 
 Consulte [o backlog](docs/issues/README.md).
 
