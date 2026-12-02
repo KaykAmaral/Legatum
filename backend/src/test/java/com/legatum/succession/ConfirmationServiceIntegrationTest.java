@@ -119,6 +119,7 @@ class ConfirmationServiceIntegrationTest {
 
     @AfterEach
     void cleanUp() {
+        jdbc.update("DELETE FROM audit_events WHERE case_id = ?", caseId);
         jdbc.update("DELETE FROM confirmations WHERE case_id = ?", caseId);
         jdbc.update("DELETE FROM evidences WHERE case_id = ?", caseId);
         jdbc.update("DELETE FROM succession_cases WHERE id = ?", caseId);

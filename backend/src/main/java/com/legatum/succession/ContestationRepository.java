@@ -29,7 +29,7 @@ class ContestationRepository {
 
     private List<AffectedCase> queryAffected(String clause, Object... parameters) {
         return jdbc.query("""
-                SELECT cases.id, cases.event_id, cases.status,
+                SELECT cases.id, cases.event_id, cases.jurisdiction_rule_id, cases.status,
                        allocation.beneficiary_id, event.contest_deadline
                 FROM succession_cases cases
                 JOIN succession_events event
@@ -41,6 +41,7 @@ class ContestationRepository {
                 (result, rowNumber) -> new AffectedCase(
                         result.getObject("id", UUID.class),
                         result.getObject("event_id", UUID.class),
+                        result.getObject("jurisdiction_rule_id", UUID.class),
                         SuccessionCaseStatus.valueOf(result.getString("status")),
                         result.getObject("beneficiary_id", UUID.class),
                         result.getObject("contest_deadline", OffsetDateTime.class)), parameters);
@@ -139,6 +140,7 @@ class ContestationRepository {
     record AffectedCase(
             UUID caseId,
             UUID eventId,
+            UUID ruleId,
             SuccessionCaseStatus status,
             UUID beneficiaryId,
             OffsetDateTime contestDeadline) {

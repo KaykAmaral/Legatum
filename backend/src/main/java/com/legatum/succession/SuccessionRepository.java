@@ -200,6 +200,19 @@ class SuccessionRepository {
                 caseId, sessionId).stream().findFirst();
     }
 
+    Optional<CaseAuditContext> findAuditContext(UUID caseId, UUID sessionId) {
+        return jdbc.query("""
+                SELECT id, event_id, jurisdiction_rule_id, status, version
+                FROM succession_cases
+                WHERE id = ? AND session_id = ?
+                """, (result, rowNumber) -> new CaseAuditContext(
+                        result.getObject("id", UUID.class),
+                        result.getObject("event_id", UUID.class),
+                        result.getObject("jurisdiction_rule_id", UUID.class),
+                        SuccessionCaseStatus.valueOf(result.getString("status")),
+                        result.getLong("version")), caseId, sessionId).stream().findFirst();
+    }
+
     void updateCaseStatus(UUID caseId, UUID sessionId, SuccessionCaseStatus status) {
         jdbc.update("""
                 UPDATE succession_cases
@@ -289,5 +302,13 @@ class SuccessionRepository {
             String status,
             OffsetDateTime submittedAt,
             OffsetDateTime reviewedAt) {
+    }
+
+    record CaseAuditContext(
+            UUID caseId,
+            UUID eventId,
+            UUID ruleId,
+            SuccessionCaseStatus status,
+            long version) {
     }
 }

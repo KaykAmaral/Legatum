@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.legatum.auth.AuthenticatedUser;
 import com.legatum.auth.AuthorizationPolicy;
 import com.legatum.auth.UserRole;
+import com.legatum.audit.AuditService;
 import com.legatum.shared.ResourceNotFoundException;
 
 import tools.jackson.core.JacksonException;
@@ -32,6 +33,7 @@ public class OperationService {
     private final SuccessionRepository successionRepository;
     private final SuccessionService succession;
     private final AuthorizationPolicy authorization;
+    private final AuditService audit;
     private final ObjectMapper objectMapper;
 
     OperationService(
@@ -39,11 +41,13 @@ public class OperationService {
             SuccessionRepository successionRepository,
             SuccessionService succession,
             AuthorizationPolicy authorization,
+            AuditService audit,
             ObjectMapper objectMapper) {
         this.operations = operations;
         this.successionRepository = successionRepository;
         this.succession = succession;
         this.authorization = authorization;
+        this.audit = audit;
         this.objectMapper = objectMapper;
     }
 
@@ -94,6 +98,15 @@ public class OperationService {
         }
         successionRepository.updateCaseStatus(
                 caseId, actor.sessionId(), SuccessionCaseStatus.AWAITING_AUTHORIZATION);
+        audit.record(
+                actor, "OPERATION_REQUESTED", "OPERATION", operationId,
+                caseId, null, context.ruleId(),
+                Map.of("caseStatus", SuccessionCaseStatus.ELIGIBLE.name()),
+                Map.of(
+                        "caseStatus", SuccessionCaseStatus.AWAITING_AUTHORIZATION.name(),
+                        "operationStatus", OperationStatus.REQUESTED.name(),
+                        "operationType", request.type().name(),
+                        "ruleVersion", context.ruleVersion()));
         SECURITY_LOG.info("operation_requested operationId={} caseId={} actorId={} type={} ruleVersion={}",
                 operationId, caseId, actor.userId(), request.type(), context.ruleVersion());
         return findRow(operationId, actor.sessionId());
@@ -134,6 +147,16 @@ public class OperationService {
         }
         successionRepository.updateCaseStatus(
                 context.caseId(), actor.sessionId(), SuccessionCaseStatus.AUTHORIZED);
+        audit.record(
+                actor, "OPERATION_AUTHORIZED", "OPERATION", operationId,
+                context.caseId(), null, context.ruleId(),
+                Map.of(
+                        "caseStatus", SuccessionCaseStatus.AWAITING_AUTHORIZATION.name(),
+                        "operationStatus", OperationStatus.REQUESTED.name()),
+                Map.of(
+                        "caseStatus", SuccessionCaseStatus.AUTHORIZED.name(),
+                        "operationStatus", OperationStatus.AUTHORIZED.name(),
+                        "ruleVersion", context.ruleVersion()));
         SECURITY_LOG.info("operation_authorized operationId={} caseId={} actorId={} type={} ruleVersion={}",
                 operationId, context.caseId(), actor.userId(), operation.type(), context.ruleVersion());
         return findRow(operationId, actor.sessionId());
@@ -171,6 +194,16 @@ public class OperationService {
         }
         successionRepository.updateCaseStatus(
                 context.caseId(), actor.sessionId(), SuccessionCaseStatus.COMPLETED);
+        audit.record(
+                actor, "OPERATION_EXECUTED", "OPERATION", operationId,
+                context.caseId(), null, context.ruleId(),
+                Map.of(
+                        "caseStatus", SuccessionCaseStatus.AUTHORIZED.name(),
+                        "operationStatus", OperationStatus.AUTHORIZED.name()),
+                Map.of(
+                        "caseStatus", SuccessionCaseStatus.COMPLETED.name(),
+                        "operationStatus", OperationStatus.EXECUTED.name(),
+                        "ruleVersion", context.ruleVersion()));
         SECURITY_LOG.info("operation_executed operationId={} caseId={} actorId={} type={} ruleVersion={}",
                 operationId, context.caseId(), actor.userId(), operation.type(), context.ruleVersion());
         return findRow(operationId, actor.sessionId());

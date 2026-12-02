@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.legatum.auth.AuthenticatedUser;
 import com.legatum.auth.AuthorizationPolicy;
 import com.legatum.auth.UserRole;
+import com.legatum.audit.AuditService;
 import com.legatum.shared.ResourceNotFoundException;
 
 @Service
@@ -29,20 +31,25 @@ public class EvidenceService {
     private final SuccessionRepository repository;
     private final SuccessionService succession;
     private final AuthorizationPolicy authorization;
+    private final AuditService audit;
 
     EvidenceService(
             SuccessionRepository repository,
             SuccessionService succession,
-            AuthorizationPolicy authorization) {
+            AuthorizationPolicy authorization,
+            AuditService audit) {
         this.repository = repository;
         this.succession = succession;
         this.authorization = authorization;
+        this.audit = audit;
     }
 
     @Transactional
     public EvidenceView submit(AuthenticatedUser actor, UUID caseId, SubmitEvidenceRequest request) {
         authorization.requireSessionAndRole(actor, actor.sessionId(), UserRole.BENEFICIARY);
         succession.findAccessibleCase(actor, caseId);
+        var before = repository.findAuditContext(caseId, actor.sessionId())
+                .orElseThrow(ResourceNotFoundException::new);
         if (repository.hasActiveEvidence(caseId, actor.sessionId(), request.type())) {
             throw duplicate(request.type());
         }
@@ -61,6 +68,15 @@ public class EvidenceService {
             throw duplicate(request.type());
         }
         moveToReviewWhenComplete(caseId, actor.sessionId());
+        var after = repository.findAuditContext(caseId, actor.sessionId()).orElseThrow();
+        audit.record(
+                actor, "EVIDENCE_SUBMITTED", "EVIDENCE", evidenceId,
+                caseId, before.eventId(), before.ruleId(),
+                Map.of("caseStatus", before.status().name()),
+                Map.of(
+                        "caseStatus", after.status().name(),
+                        "evidenceStatus", "PENDING",
+                        "evidenceType", request.type().name()));
         SECURITY_LOG.info("evidence_submitted evidenceId={} caseId={} actorId={} type={}",
                 evidenceId, caseId, actor.userId(), request.type());
         return repository.findEvidence(evidenceId, caseId, actor.sessionId())
@@ -88,6 +104,8 @@ public class EvidenceService {
         succession.findAccessibleCase(actor, caseId);
         var evidence = repository.findEvidence(evidenceId, caseId, actor.sessionId())
                 .orElseThrow(ResourceNotFoundException::new);
+        var before = repository.findAuditContext(caseId, actor.sessionId())
+                .orElseThrow(ResourceNotFoundException::new);
         if (!"PENDING".equals(evidence.authenticityStatus())) {
             throw new EvidenceConflictException("A evidência já foi revisada");
         }
@@ -102,6 +120,18 @@ public class EvidenceService {
             throw new EvidenceConflictException("A evidência já foi revisada");
         }
         moveToConfirmationsWhenApproved(caseId, actor.sessionId());
+        var after = repository.findAuditContext(caseId, actor.sessionId()).orElseThrow();
+        audit.record(
+                actor, "EVIDENCE_REVIEWED", "EVIDENCE", evidenceId,
+                caseId, before.eventId(), before.ruleId(),
+                Map.of(
+                        "caseStatus", before.status().name(),
+                        "evidenceStatus", "PENDING",
+                        "evidenceType", evidence.type().name()),
+                Map.of(
+                        "caseStatus", after.status().name(),
+                        "evidenceStatus", request.decision().name(),
+                        "evidenceType", evidence.type().name()));
         SECURITY_LOG.info("evidence_reviewed evidenceId={} caseId={} actorId={} type={} decision={}",
                 evidenceId, caseId, actor.userId(), evidence.type(), request.decision());
         return repository.findEvidence(evidenceId, caseId, actor.sessionId())

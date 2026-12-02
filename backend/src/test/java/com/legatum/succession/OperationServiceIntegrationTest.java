@@ -69,6 +69,7 @@ class OperationServiceIntegrationTest {
 
     @AfterEach
     void cleanUp() {
+        jdbc.update("DELETE FROM audit_events WHERE case_id = ?", caseId);
         jdbc.update("DELETE FROM operations WHERE case_id = ?", caseId);
         jdbc.update("DELETE FROM contestations WHERE case_id = ? OR event_id = ?", caseId, eventId);
         jdbc.update("DELETE FROM analyst_reviews WHERE case_id = ?", caseId);

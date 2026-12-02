@@ -7,6 +7,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.legatum.auth.AuthenticatedUser;
 import com.legatum.auth.AuthorizationPolicy;
 import com.legatum.auth.UserRole;
+import com.legatum.audit.AuditService;
 import com.legatum.notification.NotificationRepository;
 import com.legatum.portfolio.PortfolioCommandService;
 import com.legatum.portfolio.PortfolioSnapshot;
@@ -35,6 +37,7 @@ public class SuccessionService {
     private final PortfolioCommandService portfolios;
     private final AuthorizationPolicy authorization;
     private final ObjectMapper objectMapper;
+    private final AuditService audit;
 
     SuccessionService(
             SuccessionRepository repository,
@@ -45,7 +48,8 @@ public class SuccessionService {
             OperationRepository operations,
             PortfolioCommandService portfolios,
             AuthorizationPolicy authorization,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            AuditService audit) {
         this.repository = repository;
         this.notifications = notifications;
         this.confirmations = confirmations;
@@ -55,6 +59,7 @@ public class SuccessionService {
         this.portfolios = portfolios;
         this.authorization = authorization;
         this.objectMapper = objectMapper;
+        this.audit = audit;
     }
 
     @Transactional
@@ -98,6 +103,19 @@ public class SuccessionService {
                 snapshot.currency());
 
         var cases = createCases(actor.sessionId(), eventId, rule.id(), snapshot);
+        audit.record(
+                actor, "SUCCESSION_EVENT_REPORTED", "SUCCESSION_EVENT", eventId,
+                null, eventId, rule.id(), null,
+                Map.of(
+                        "eventStatus", "REPORTED",
+                        "caseCount", cases.size(),
+                        "ruleVersion", rule.version()));
+        cases.forEach(item -> audit.record(
+                actor, "SUCCESSION_CASE_CREATED", "SUCCESSION_CASE", item.id(),
+                item.id(), eventId, rule.id(), null,
+                Map.of(
+                        "caseStatus", item.status(),
+                        "ruleVersion", rule.version())));
         return new SuccessionEventView(
                 eventId,
                 snapshot.portfolioId(),
@@ -149,6 +167,14 @@ public class SuccessionService {
             throw new SuccessionConflictException("Profissional inválido para esta sessão");
         }
         repository.assign(caseId, actor.sessionId(), request.userId());
+        var context = repository.findAuditContext(caseId, actor.sessionId())
+                .orElseThrow(ResourceNotFoundException::new);
+        audit.record(
+                actor, "PROFESSIONAL_ASSIGNED", "CASE_ASSIGNMENT", request.userId(),
+                caseId, context.eventId(), context.ruleId(), null,
+                Map.of(
+                        "caseStatus", context.status().name(),
+                        "assignedUserId", request.userId().toString()));
     }
 
     @Transactional(readOnly = true)
