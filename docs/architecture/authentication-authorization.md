@@ -32,6 +32,7 @@ Senha comum: `legatum-demo`
 - `titular@legatum.demo`
 - `beneficiario@legatum.demo`
 - `confirmador@legatum.demo`
+- `confirmador2@legatum.demo`
 - `analista@legatum.demo`
 - `executor@legatum.demo`
 

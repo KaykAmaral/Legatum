@@ -28,6 +28,7 @@ public class SuccessionService {
 
     private final SuccessionRepository repository;
     private final NotificationRepository notifications;
+    private final ConfirmationRepository confirmations;
     private final PortfolioCommandService portfolios;
     private final AuthorizationPolicy authorization;
     private final ObjectMapper objectMapper;
@@ -35,11 +36,13 @@ public class SuccessionService {
     SuccessionService(
             SuccessionRepository repository,
             NotificationRepository notifications,
+            ConfirmationRepository confirmations,
             PortfolioCommandService portfolios,
             AuthorizationPolicy authorization,
             ObjectMapper objectMapper) {
         this.repository = repository;
         this.notifications = notifications;
+        this.confirmations = confirmations;
         this.portfolios = portfolios;
         this.authorization = authorization;
         this.objectMapper = objectMapper;
@@ -175,6 +178,12 @@ public class SuccessionService {
                         evidence.reviewedAt()));
             }
         });
+        confirmations.findTimes(caseId, actor.sessionId()).forEach(time -> entries.add(
+                new CaseTimelineEntry(
+                        "INDEPENDENT_CONFIRMATION_REGISTERED",
+                        "Confirmação independente registrada",
+                        "Uma pessoa autorizada confirmou o conjunto documental.",
+                        time)));
         entries.add(new CaseTimelineEntry(
                 "CURRENT_STATUS",
                 "Estado atual: " + source.status(),
