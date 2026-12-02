@@ -8,35 +8,26 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.legatum.auth.AuthenticatedUser;
-import com.legatum.auth.AuthorizationPolicy;
-import com.legatum.auth.UserRole;
-import com.legatum.shared.ResourceNotFoundException;
 
 @Service
 public class PortfolioCommandService {
 
     private final PortfolioReadRepository repository;
     private final PortfolioQueryService queries;
-    private final AuthorizationPolicy authorization;
+    private final PortfolioMutationGuard mutationGuard;
 
     PortfolioCommandService(
             PortfolioReadRepository repository,
             PortfolioQueryService queries,
-            AuthorizationPolicy authorization) {
+            PortfolioMutationGuard mutationGuard) {
         this.repository = repository;
         this.queries = queries;
-        this.authorization = authorization;
+        this.mutationGuard = mutationGuard;
     }
 
     @Transactional
     public PortfolioSnapshot freezeForAnalysis(AuthenticatedUser actor, UUID portfolioId) {
-        authorization.requireSessionAndRole(actor, actor.sessionId(), UserRole.INVESTOR);
-
-        var locked = repository.lockOwnedPortfolio(portfolioId, actor.sessionId(), actor.userId())
-                .orElseThrow(ResourceNotFoundException::new);
-        if (!"ACTIVE".equals(locked.status())) {
-            throw new PortfolioNotEditableException();
-        }
+        mutationGuard.lockEditable(actor, portfolioId);
 
         var current = queries.loadOwnedPortfolio(actor, portfolioId);
         var snapshot = snapshot(actor.sessionId(), current);
