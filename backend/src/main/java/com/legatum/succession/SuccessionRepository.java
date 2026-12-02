@@ -131,6 +131,111 @@ class SuccessionRepository {
                 """, OffsetDateTime.class, caseId, sessionId);
     }
 
+    boolean hasActiveEvidence(UUID caseId, UUID sessionId, EvidenceType type) {
+        var count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM evidences
+                WHERE case_id = ? AND session_id = ? AND type = ?
+                  AND status IN ('PENDING', 'APPROVED')
+                """, Integer.class, caseId, sessionId, type.name());
+        return count != null && count > 0;
+    }
+
+    void insertEvidence(UUID id, UUID sessionId, UUID caseId, UUID submittedBy,
+            EvidenceType type, String content, String hash) {
+        jdbc.update("""
+                INSERT INTO evidences
+                    (id, session_id, case_id, submitted_by, type, content, document_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, id, sessionId, caseId, submittedBy, type.name(), content, hash);
+    }
+
+    Optional<EvidenceView> findEvidence(UUID evidenceId, UUID caseId, UUID sessionId) {
+        return queryEvidences("WHERE evidence.id = ? AND evidence.case_id = ? AND evidence.session_id = ?",
+                evidenceId, caseId, sessionId).stream().findFirst();
+    }
+
+    List<EvidenceView> findEvidences(UUID caseId, UUID sessionId) {
+        return queryEvidences("WHERE evidence.case_id = ? AND evidence.session_id = ?", caseId, sessionId);
+    }
+
+    int reviewEvidence(UUID evidenceId, UUID reviewerId, EvidenceDecision decision,
+            String reason, OffsetDateTime reviewedAt) {
+        return jdbc.update("""
+                UPDATE evidences
+                SET status = ?, reviewed_by = ?, review_reason = ?, reviewed_at = ?
+                WHERE id = ? AND status = 'PENDING'
+                """, decision.name(), reviewerId, reason, reviewedAt, evidenceId);
+    }
+
+    long countDistinctActiveTypes(UUID caseId, UUID sessionId) {
+        var count = jdbc.queryForObject("""
+                SELECT COUNT(DISTINCT type) FROM evidences
+                WHERE case_id = ? AND session_id = ?
+                  AND status IN ('PENDING', 'APPROVED')
+                """, Long.class, caseId, sessionId);
+        return count == null ? 0 : count;
+    }
+
+    long countDistinctApprovedTypes(UUID caseId, UUID sessionId) {
+        var count = jdbc.queryForObject("""
+                SELECT COUNT(DISTINCT type) FROM evidences
+                WHERE case_id = ? AND session_id = ? AND status = 'APPROVED'
+                """, Long.class, caseId, sessionId);
+        return count == null ? 0 : count;
+    }
+
+    Optional<SuccessionCaseStatus> findCaseStatus(UUID caseId, UUID sessionId) {
+        return jdbc.query("SELECT status FROM succession_cases WHERE id = ? AND session_id = ?",
+                (result, rowNumber) -> SuccessionCaseStatus.valueOf(result.getString("status")),
+                caseId, sessionId).stream().findFirst();
+    }
+
+    void updateCaseStatus(UUID caseId, UUID sessionId, SuccessionCaseStatus status) {
+        jdbc.update("""
+                UPDATE succession_cases
+                SET status = ?, version = version + 1, updated_at = NOW()
+                WHERE id = ? AND session_id = ?
+                """, status.name(), caseId, sessionId);
+    }
+
+    List<EvidenceTimelineRow> findEvidenceTimeline(UUID caseId, UUID sessionId) {
+        return jdbc.query("""
+                SELECT type, status, created_at, reviewed_at
+                FROM evidences
+                WHERE case_id = ? AND session_id = ?
+                ORDER BY created_at, id
+                """, (result, rowNumber) -> new EvidenceTimelineRow(
+                        result.getString("type"),
+                        result.getString("status"),
+                        result.getObject("created_at", OffsetDateTime.class),
+                        result.getObject("reviewed_at", OffsetDateTime.class)),
+                caseId, sessionId);
+    }
+
+    private List<EvidenceView> queryEvidences(String clause, Object... parameters) {
+        return jdbc.query("""
+                SELECT evidence.id, evidence.case_id, evidence.submitted_by, evidence.type,
+                       evidence.content, evidence.document_hash, evidence.status,
+                       evidence.reviewed_by, evidence.review_reason, evidence.reviewed_at,
+                       evidence.created_at
+                FROM evidences evidence
+                """ + clause + " ORDER BY evidence.created_at, evidence.id",
+                (result, rowNumber) -> new EvidenceView(
+                        result.getObject("id", UUID.class),
+                        result.getObject("case_id", UUID.class),
+                        result.getObject("submitted_by", UUID.class),
+                        EvidenceType.valueOf(result.getString("type")),
+                        result.getString("content"),
+                        result.getString("document_hash"),
+                        result.getString("status"),
+                        "NOT_EVALUATED",
+                        "NOT_EVALUATED",
+                        result.getObject("reviewed_by", UUID.class),
+                        result.getString("review_reason"),
+                        result.getObject("reviewed_at", OffsetDateTime.class),
+                        result.getObject("created_at", OffsetDateTime.class)), parameters);
+    }
+
     private List<SuccessionCaseView> queryCases(String accessClause, Object... parameters) {
         var sql = """
                 SELECT cases.id, cases.event_id, allocation.beneficiary_id,
@@ -166,5 +271,12 @@ class SuccessionRepository {
             OffsetDateTime caseCreatedAt,
             OffsetDateTime caseUpdatedAt,
             String status) {
+    }
+
+    record EvidenceTimelineRow(
+            String type,
+            String status,
+            OffsetDateTime submittedAt,
+            OffsetDateTime reviewedAt) {
     }
 }

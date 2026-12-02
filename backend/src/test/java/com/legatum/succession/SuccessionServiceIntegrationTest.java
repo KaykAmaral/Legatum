@@ -9,12 +9,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HexFormat;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -29,6 +33,10 @@ import com.legatum.auth.AuthenticatedUser;
 import com.legatum.auth.UserRole;
 import com.legatum.notification.NotificationService;
 import com.legatum.shared.ResourceNotFoundException;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -53,6 +61,9 @@ class SuccessionServiceIntegrationTest {
 
     @Autowired
     private SuccessionService succession;
+
+    @Autowired
+    private EvidenceService evidences;
 
     @Autowired
     private NotificationService notifications;
@@ -230,12 +241,168 @@ class SuccessionServiceIntegrationTest {
                 .canTransitionTo(SuccessionCaseStatus.AWAITING_DOCUMENTS)).isFalse();
     }
 
+    @Test
+    void receivesFictitiousTextAndHashesTheExactContentWithoutEvaluatingEligibility() throws Exception {
+        var caseId = reporterCaseId();
+        var content = "  CERTIDÃO FICTÍCIA\nlinha preservada  ";
+
+        var evidence = evidences.submit(
+                reporter,
+                caseId,
+                new SubmitEvidenceRequest(EvidenceType.DEATH_NOTIFICATION, content));
+
+        assertThat(evidence.content()).isEqualTo(content);
+        assertThat(evidence.documentHash()).isEqualTo(HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8))));
+        assertThat(evidence.authenticityStatus()).isEqualTo("PENDING");
+        assertThat(evidence.eligibilityStatus()).isEqualTo("NOT_EVALUATED");
+        assertThat(evidence.operationalAuthorizationStatus()).isEqualTo("NOT_EVALUATED");
+    }
+
+    @Test
+    void restrictsEvidenceToTheBeneficiaryAndTheAssignedAnalyst() {
+        var caseId = reporterCaseId();
+        var evidence = evidences.submit(reporter, caseId,
+                new SubmitEvidenceRequest(EvidenceType.IDENTITY_PROOF, "IDENTIDADE FICTÍCIA"));
+
+        assertThatThrownBy(() -> evidences.findAll(outsider, caseId))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> evidences.review(
+                analyst,
+                caseId,
+                evidence.id(),
+                new ReviewEvidenceRequest(EvidenceDecision.APPROVED, null)))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> evidences.review(
+                operator,
+                caseId,
+                evidence.id(),
+                new ReviewEvidenceRequest(EvidenceDecision.APPROVED, null)))
+                .isInstanceOf(AccessDeniedException.class);
+
+        succession.assignProfessional(analyst, caseId, new CaseAssignmentRequest(OPERATOR_ID));
+        assertThatThrownBy(() -> evidences.findAll(operator, caseId))
+                .isInstanceOf(AccessDeniedException.class);
+
+        succession.assignProfessional(analyst, caseId, new CaseAssignmentRequest(ANALYST_ID));
+        assertThat(evidences.review(
+                analyst,
+                caseId,
+                evidence.id(),
+                new ReviewEvidenceRequest(EvidenceDecision.APPROVED, null)).authenticityStatus())
+                .isEqualTo("APPROVED");
+    }
+
+    @Test
+    void completesDocumentReviewWithoutGrantingEligibilityOrOperationalAuthorization() {
+        var caseId = reporterCaseId();
+        succession.assignProfessional(analyst, caseId, new CaseAssignmentRequest(ANALYST_ID));
+
+        var death = submit(caseId, EvidenceType.DEATH_NOTIFICATION);
+        var identity = submit(caseId, EvidenceType.IDENTITY_PROOF);
+        var relationship = submit(caseId, EvidenceType.RELATIONSHIP_PROOF);
+
+        assertThat(caseStatus(caseId)).isEqualTo("DOCUMENT_REVIEW");
+        evidences.review(analyst, caseId, death.id(), approved());
+        evidences.review(analyst, caseId, identity.id(), approved());
+        var reviewed = evidences.review(analyst, caseId, relationship.id(), approved());
+
+        assertThat(caseStatus(caseId)).isEqualTo("AWAITING_CONFIRMATIONS");
+        assertThat(reviewed.eligibilityStatus()).isEqualTo("NOT_EVALUATED");
+        assertThat(reviewed.operationalAuthorizationStatus()).isEqualTo("NOT_EVALUATED");
+        assertThat(succession.timeline(reporter, caseId))
+                .extracting(CaseTimelineEntry::type)
+                .contains("EVIDENCE_SUBMITTED", "EVIDENCE_REVIEWED");
+    }
+
+    @Test
+    void requiresARejectionReasonAndPreservesRejectedEvidenceOnReplacement() {
+        var caseId = reporterCaseId();
+        succession.assignProfessional(analyst, caseId, new CaseAssignmentRequest(ANALYST_ID));
+        var original = submit(caseId, EvidenceType.RELATIONSHIP_PROOF);
+
+        assertThatThrownBy(() -> evidences.review(
+                analyst,
+                caseId,
+                original.id(),
+                new ReviewEvidenceRequest(EvidenceDecision.REJECTED, " ")))
+                .isInstanceOf(EvidenceConflictException.class)
+                .hasMessageContaining("justificativa");
+
+        evidences.review(analyst, caseId, original.id(),
+                new ReviewEvidenceRequest(EvidenceDecision.REJECTED, "Documento ilegível"));
+        var replacement = evidences.submit(reporter, caseId,
+                new SubmitEvidenceRequest(EvidenceType.RELATIONSHIP_PROOF, "VÍNCULO FICTÍCIO CORRIGIDO"));
+
+        assertThat(evidences.findAll(reporter, caseId)).hasSize(2);
+        assertThat(replacement.id()).isNotEqualTo(original.id());
+        assertThat(evidences.findAll(reporter, caseId))
+                .extracting(EvidenceView::authenticityStatus)
+                .containsExactlyInAnyOrder("REJECTED", "PENDING");
+    }
+
+    @Test
+    void rejectsASecondActiveEvidenceOfTheSameType() {
+        var caseId = reporterCaseId();
+        submit(caseId, EvidenceType.IDENTITY_PROOF);
+
+        assertThatThrownBy(() -> submit(caseId, EvidenceType.IDENTITY_PROOF))
+                .isInstanceOf(EvidenceConflictException.class)
+                .hasMessageContaining("evidência ativa");
+    }
+
+    @Test
+    void logsOnlyEvidenceMetadataAndNeverTheSensitiveContentOrHash() {
+        var logger = (Logger) LoggerFactory.getLogger("com.legatum.security.evidence");
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            var caseId = reporterCaseId();
+            var sensitiveContent = "SEGREDO-FICTÍCIO-QUE-NÃO-PODE-IR-AO-LOG";
+            var evidence = evidences.submit(reporter, caseId,
+                    new SubmitEvidenceRequest(EvidenceType.DEATH_NOTIFICATION, sensitiveContent));
+
+            assertThat(appender.list)
+                    .extracting(ILoggingEvent::getFormattedMessage)
+                    .allSatisfy(message -> {
+                        assertThat(message).doesNotContain(sensitiveContent);
+                        assertThat(message).doesNotContain(evidence.documentHash());
+                    });
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
     private SuccessionEventView report() {
         return succession.report(
                 reporter,
                 new ReportSuccessionEventRequest(
                         PORTFOLIO_ID,
                         OffsetDateTime.now(ZoneOffset.UTC).minusDays(1)));
+    }
+
+    private UUID reporterCaseId() {
+        return report().cases().stream()
+                .filter(item -> item.beneficiaryId().equals(REPORTER_ID))
+                .findFirst().orElseThrow().id();
+    }
+
+    private EvidenceView submit(UUID caseId, EvidenceType type) {
+        return evidences.submit(reporter, caseId,
+                new SubmitEvidenceRequest(type, "CONTEÚDO FICTÍCIO: " + type));
+    }
+
+    private ReviewEvidenceRequest approved() {
+        return new ReviewEvidenceRequest(EvidenceDecision.APPROVED, null);
+    }
+
+    private String caseStatus(UUID caseId) {
+        return jdbc.queryForObject(
+                "SELECT status FROM succession_cases WHERE id = ?",
+                String.class,
+                caseId);
     }
 
     private void insertBeneficiary(UUID id, String email) {
