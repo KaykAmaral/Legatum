@@ -25,16 +25,19 @@ class SuccessionController {
     private final EvidenceService evidences;
     private final ConfirmationService confirmations;
     private final JurisdictionService jurisdictions;
+    private final ContestationService contestations;
 
     SuccessionController(
             SuccessionService succession,
             EvidenceService evidences,
             ConfirmationService confirmations,
-            JurisdictionService jurisdictions) {
+            JurisdictionService jurisdictions,
+            ContestationService contestations) {
         this.succession = succession;
         this.evidences = evidences;
         this.confirmations = confirmations;
         this.jurisdictions = jurisdictions;
+        this.contestations = contestations;
     }
 
     @PostMapping("/succession-events")
@@ -127,5 +130,21 @@ class SuccessionController {
             @PathVariable UUID caseId,
             @Valid @RequestBody SubmitAnalystReviewRequest request) {
         return jurisdictions.review(actor, caseId, request);
+    }
+
+    @PostMapping("/contestations")
+    @ResponseStatus(HttpStatus.CREATED)
+    ContestationView submitContestation(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @Valid @RequestBody SubmitContestationRequest request) {
+        return contestations.submit(actor, request);
+    }
+
+    @PostMapping("/contestations/{contestationId}/resolution")
+    ContestationView resolveContestation(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID contestationId,
+            @Valid @RequestBody ResolveContestationRequest request) {
+        return contestations.resolve(actor, contestationId, request);
     }
 }

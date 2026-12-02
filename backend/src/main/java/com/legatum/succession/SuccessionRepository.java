@@ -120,11 +120,13 @@ class SuccessionRepository {
 
     Optional<EventTimelineRow> findEventForCase(UUID caseId, UUID sessionId) {
         return jdbc.query("""
-                SELECT event.reported_at, cases.created_at, cases.updated_at, cases.status
+                SELECT event.id AS event_id, event.reported_at,
+                       cases.created_at, cases.updated_at, cases.status
                 FROM succession_cases cases
                 JOIN succession_events event ON event.id = cases.event_id
                 WHERE cases.id = ? AND cases.session_id = ?
                 """, (result, rowNumber) -> new EventTimelineRow(
+                        result.getObject("event_id", UUID.class),
                         result.getObject("reported_at", OffsetDateTime.class),
                         result.getObject("created_at", OffsetDateTime.class),
                         result.getObject("updated_at", OffsetDateTime.class),
@@ -275,6 +277,7 @@ class SuccessionRepository {
     }
 
     record EventTimelineRow(
+            UUID eventId,
             OffsetDateTime reportedAt,
             OffsetDateTime caseCreatedAt,
             OffsetDateTime caseUpdatedAt,

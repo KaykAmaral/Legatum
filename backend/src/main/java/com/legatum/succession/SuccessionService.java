@@ -30,6 +30,7 @@ public class SuccessionService {
     private final NotificationRepository notifications;
     private final ConfirmationRepository confirmations;
     private final JurisdictionRepository jurisdictions;
+    private final ContestationRepository contestations;
     private final PortfolioCommandService portfolios;
     private final AuthorizationPolicy authorization;
     private final ObjectMapper objectMapper;
@@ -39,6 +40,7 @@ public class SuccessionService {
             NotificationRepository notifications,
             ConfirmationRepository confirmations,
             JurisdictionRepository jurisdictions,
+            ContestationRepository contestations,
             PortfolioCommandService portfolios,
             AuthorizationPolicy authorization,
             ObjectMapper objectMapper) {
@@ -46,6 +48,7 @@ public class SuccessionService {
         this.notifications = notifications;
         this.confirmations = confirmations;
         this.jurisdictions = jurisdictions;
+        this.contestations = contestations;
         this.portfolios = portfolios;
         this.authorization = authorization;
         this.objectMapper = objectMapper;
@@ -193,6 +196,20 @@ public class SuccessionService {
                         "Revisão humana registrada",
                         "Resultado da revisão: " + review.decision() + ".",
                         review.createdAt())));
+        contestations.findTimeline(caseId, source.eventId(), actor.sessionId()).forEach(contestation -> {
+            entries.add(new CaseTimelineEntry(
+                    "CONTESTATION_SUBMITTED",
+                    "Contestação registrada",
+                    "Uma contestação relacionada ao processo foi registrada.",
+                    contestation.createdAt()));
+            if (contestation.resolvedAt() != null) {
+                entries.add(new CaseTimelineEntry(
+                        "CONTESTATION_RESOLVED",
+                        "Contestação resolvida",
+                        "Resultado: " + contestation.status() + ".",
+                        contestation.resolvedAt()));
+            }
+        });
         entries.add(new CaseTimelineEntry(
                 "CURRENT_STATUS",
                 "Estado atual: " + source.status(),
