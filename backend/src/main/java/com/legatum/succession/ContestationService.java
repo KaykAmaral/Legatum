@@ -3,6 +3,7 @@ package com.legatum.succession;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.legatum.auth.AuthenticatedUser;
 import com.legatum.auth.AuthorizationPolicy;
 import com.legatum.auth.UserRole;
+import com.legatum.audit.AuditService;
 import com.legatum.shared.ResourceNotFoundException;
 
 @Service
@@ -24,10 +26,15 @@ public class ContestationService {
 
     private final ContestationRepository repository;
     private final AuthorizationPolicy authorization;
+    private final AuditService audit;
 
-    ContestationService(ContestationRepository repository, AuthorizationPolicy authorization) {
+    ContestationService(
+            ContestationRepository repository,
+            AuthorizationPolicy authorization,
+            AuditService audit) {
         this.repository = repository;
         this.authorization = authorization;
+        this.audit = audit;
     }
 
     @Transactional
@@ -61,6 +68,17 @@ public class ContestationService {
                         item.caseId(), actor.sessionId(), SuccessionCaseStatus.UNDER_CONTESTATION);
             }
             repository.blockOperation(item.caseId(), actor.sessionId());
+            var targetStatus = item.status() == SuccessionCaseStatus.CONTESTATION_PERIOD
+                    ? SuccessionCaseStatus.UNDER_CONTESTATION
+                    : item.status();
+            audit.record(
+                    actor, "CONTESTATION_SUBMITTED", "CONTESTATION", id,
+                    item.caseId(), item.eventId(), item.ruleId(),
+                    Map.of("caseStatus", item.status().name()),
+                    Map.of(
+                            "caseStatus", targetStatus.name(),
+                            "contestationStatus", "OPEN",
+                            "targetType", request.caseId() == null ? "EVENT" : "CASE"));
         });
         SECURITY_LOG.info("contestation_submitted contestationId={} actorId={} targetType={} targetId={}",
                 id, actor.userId(), request.caseId() == null ? "EVENT" : "CASE",
@@ -95,15 +113,26 @@ public class ContestationService {
             throw new ContestationConflictException("A contestação já foi resolvida");
         }
 
-        affected.forEach(item -> applyResolution(
-                actor.sessionId(), contestationId, contestation.eventId(), item, request.decision()));
+        affected.forEach(item -> {
+            var target = applyResolution(
+                    actor.sessionId(), contestationId, contestation.eventId(), item, request.decision());
+            audit.record(
+                    actor, "CONTESTATION_RESOLVED", "CONTESTATION", contestationId,
+                    item.caseId(), item.eventId(), item.ruleId(),
+                    Map.of(
+                            "caseStatus", item.status().name(),
+                            "contestationStatus", contestation.status()),
+                    Map.of(
+                            "caseStatus", target.name(),
+                            "contestationStatus", request.decision().name()));
+        });
         SECURITY_LOG.info("contestation_resolved contestationId={} actorId={} decision={}",
                 contestationId, actor.userId(), request.decision());
         return repository.find(contestationId, actor.sessionId())
                 .orElseThrow(ResourceNotFoundException::new);
     }
 
-    private void applyResolution(
+    private SuccessionCaseStatus applyResolution(
             UUID sessionId,
             UUID contestationId,
             UUID targetEventId,
@@ -114,7 +143,7 @@ public class ContestationService {
                 repository.updateCaseStatus(item.caseId(), sessionId, SuccessionCaseStatus.REJECTED);
             }
             repository.blockOperation(item.caseId(), sessionId);
-            return;
+            return SuccessionCaseStatus.REJECTED;
         }
         if (item.status() == SuccessionCaseStatus.UNDER_CONTESTATION
                 && !repository.hasOtherOpen(
@@ -123,7 +152,9 @@ public class ContestationService {
                 && item.status().canTransitionTo(SuccessionCaseStatus.CONTESTATION_PERIOD)) {
             repository.updateCaseStatus(
                     item.caseId(), sessionId, SuccessionCaseStatus.CONTESTATION_PERIOD);
+            return SuccessionCaseStatus.CONTESTATION_PERIOD;
         }
+        return item.status();
     }
 
     private List<ContestationRepository.AffectedCase> lockAffected(

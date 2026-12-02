@@ -8,6 +8,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.legatum.auth.AuthenticatedUser;
 import com.legatum.auth.AuthorizationPolicy;
 import com.legatum.auth.UserRole;
+import com.legatum.audit.AuditService;
 import com.legatum.shared.ResourceNotFoundException;
 
 @Service
@@ -29,16 +31,19 @@ public class JurisdictionService {
     private final SuccessionRepository successionRepository;
     private final SuccessionService succession;
     private final AuthorizationPolicy authorization;
+    private final AuditService audit;
 
     JurisdictionService(
             JurisdictionRepository rules,
             SuccessionRepository successionRepository,
             SuccessionService succession,
-            AuthorizationPolicy authorization) {
+            AuthorizationPolicy authorization,
+            AuditService audit) {
         this.rules = rules;
         this.successionRepository = successionRepository;
         this.succession = succession;
         this.authorization = authorization;
+        this.audit = audit;
     }
 
     @Transactional
@@ -52,6 +57,18 @@ public class JurisdictionService {
         var current = rules.findContext(caseId, actor.sessionId())
                 .orElseThrow(ResourceNotFoundException::new);
         var opinion = opinion(current, actor.sessionId());
+        var auditContext = successionRepository.findAuditContext(caseId, actor.sessionId())
+                .orElseThrow(ResourceNotFoundException::new);
+        audit.record(
+                actor, "JURISDICTION_EVALUATED", "SUCCESSION_CASE", caseId,
+                caseId, auditContext.eventId(), current.ruleId(),
+                Map.of(
+                        "caseStatus", context.status().name(),
+                        "ruleVersion", context.ruleVersion()),
+                Map.of(
+                        "caseStatus", current.status().name(),
+                        "opinionResult", opinion.result(),
+                        "ruleVersion", current.ruleVersion()));
         SECURITY_LOG.info("jurisdiction_evaluated caseId={} actorId={} ruleCode={} ruleVersion={} result={}",
                 caseId, actor.userId(), opinion.ruleCode(), opinion.ruleVersion(), opinion.result());
         return opinion;
@@ -70,8 +87,9 @@ public class JurisdictionService {
             throw new JurisdictionConflictException("O processo não está aguardando revisão do analista");
         }
         var contextHash = contextHash(context);
+        var reviewId = UUID.randomUUID();
         if (rules.insertReview(
-                UUID.randomUUID(), actor.sessionId(), caseId, actor.userId(), context.ruleId(),
+                reviewId, actor.sessionId(), caseId, actor.userId(), context.ruleId(),
                 contextHash, request.decision(), request.justification().trim()) == 0) {
             throw new JurisdictionConflictException("Este contexto já possui revisão humana");
         }
@@ -82,6 +100,18 @@ public class JurisdictionService {
             throw new JurisdictionConflictException("Transição de revisão inválida");
         }
         successionRepository.updateCaseStatus(caseId, actor.sessionId(), target);
+        var auditContext = successionRepository.findAuditContext(caseId, actor.sessionId())
+                .orElseThrow(ResourceNotFoundException::new);
+        audit.record(
+                actor, "ANALYST_REVIEW_REGISTERED", "ANALYST_REVIEW", reviewId,
+                caseId, auditContext.eventId(), context.ruleId(),
+                Map.of(
+                        "caseStatus", context.status().name(),
+                        "ruleVersion", context.ruleVersion()),
+                Map.of(
+                        "caseStatus", target.name(),
+                        "decision", request.decision().name(),
+                        "ruleVersion", context.ruleVersion()));
         SECURITY_LOG.info("analyst_review_registered caseId={} actorId={} decision={} ruleVersion={}",
                 caseId, actor.userId(), request.decision(), context.ruleVersion());
         return opinion(rules.findContext(caseId, actor.sessionId())

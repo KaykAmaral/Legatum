@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.legatum.auth.AuthenticatedUser;
 import com.legatum.auth.AuthorizationPolicy;
 import com.legatum.auth.UserRole;
+import com.legatum.audit.AuditService;
 import com.legatum.shared.ResourceNotFoundException;
 
 @Service
@@ -25,14 +27,17 @@ public class ConfirmationService {
     private final ConfirmationRepository confirmations;
     private final SuccessionRepository succession;
     private final AuthorizationPolicy authorization;
+    private final AuditService audit;
 
     ConfirmationService(
             ConfirmationRepository confirmations,
             SuccessionRepository succession,
-            AuthorizationPolicy authorization) {
+            AuthorizationPolicy authorization,
+            AuditService audit) {
         this.confirmations = confirmations;
         this.succession = succession;
         this.authorization = authorization;
+        this.audit = audit;
     }
 
     @Transactional
@@ -66,6 +71,18 @@ public class ConfirmationService {
                 && context.status().canTransitionTo(SuccessionCaseStatus.CONTESTATION_PERIOD)) {
             succession.updateCaseStatus(caseId, actor.sessionId(), SuccessionCaseStatus.CONTESTATION_PERIOD);
         }
+        var after = succession.findAuditContext(caseId, actor.sessionId())
+                .orElseThrow(ResourceNotFoundException::new);
+        audit.record(
+                actor, "CONFIRMATION_REGISTERED", "CONFIRMATION", confirmationId,
+                caseId, after.eventId(), context.ruleId(),
+                Map.of(
+                        "caseStatus", context.status().name(),
+                        "receivedConfirmations", received - 1),
+                Map.of(
+                        "caseStatus", after.status().name(),
+                        "receivedConfirmations", received,
+                        "requiredConfirmations", context.requiredConfirmations()));
         SECURITY_LOG.info("confirmation_registered confirmationId={} caseId={} actorId={}",
                 confirmationId, caseId, actor.userId());
         return progress(actor, context, evidenceSetHash);
