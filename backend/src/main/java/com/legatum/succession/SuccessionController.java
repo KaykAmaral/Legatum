@@ -26,18 +26,21 @@ class SuccessionController {
     private final ConfirmationService confirmations;
     private final JurisdictionService jurisdictions;
     private final ContestationService contestations;
+    private final OperationService operations;
 
     SuccessionController(
             SuccessionService succession,
             EvidenceService evidences,
             ConfirmationService confirmations,
             JurisdictionService jurisdictions,
-            ContestationService contestations) {
+            ContestationService contestations,
+            OperationService operations) {
         this.succession = succession;
         this.evidences = evidences;
         this.confirmations = confirmations;
         this.jurisdictions = jurisdictions;
         this.contestations = contestations;
+        this.operations = operations;
     }
 
     @PostMapping("/succession-events")
@@ -146,5 +149,35 @@ class SuccessionController {
             @PathVariable UUID contestationId,
             @Valid @RequestBody ResolveContestationRequest request) {
         return contestations.resolve(actor, contestationId, request);
+    }
+
+    @PostMapping("/succession-cases/{caseId}/operations")
+    @ResponseStatus(HttpStatus.CREATED)
+    OperationView requestOperation(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID caseId,
+            @Valid @RequestBody RequestOperationRequest request) {
+        return operations.request(actor, caseId, request);
+    }
+
+    @GetMapping("/operations/{operationId}")
+    OperationView findOperation(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID operationId) {
+        return operations.find(actor, operationId);
+    }
+
+    @PostMapping("/operations/{operationId}/authorization")
+    OperationView authorizeOperation(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID operationId) {
+        return operations.authorize(actor, operationId);
+    }
+
+    @PostMapping("/operations/{operationId}/execution")
+    OperationView executeOperation(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID operationId) {
+        return operations.execute(actor, operationId);
     }
 }

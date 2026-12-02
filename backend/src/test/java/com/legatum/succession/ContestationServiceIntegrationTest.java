@@ -25,6 +25,7 @@ class ContestationServiceIntegrationTest {
     private static final UUID INVESTOR_ID = UUID.fromString("00000000-0000-0000-0000-000000000101");
     private static final UUID BENEFICIARY_ID = UUID.fromString("00000000-0000-0000-0000-000000000102");
     private static final UUID ANALYST_ID = UUID.fromString("00000000-0000-0000-0000-000000000104");
+    private static final UUID OPERATOR_ID = UUID.fromString("00000000-0000-0000-0000-000000000105");
     private static final UUID RULE_A_ID = UUID.fromString("70000000-0000-0000-0000-000000000001");
 
     @Autowired
@@ -195,12 +196,13 @@ class ContestationServiceIntegrationTest {
                 """, UUID.randomUUID(), SESSION_ID, firstCaseId, ANALYST_ID);
         jdbc.update("""
                 INSERT INTO operations
-                    (id, session_id, case_id, requested_by, type, status,
+                    (id, session_id, case_id, requested_by, authorized_by, type, status,
                      gross_amount, penalty_rate, penalty_amount, net_amount,
                      authorization_snapshot, authorized_at, idempotency_key)
-                VALUES (?, ?, ?, ?, 'REDEMPTION', 'AUTHORIZED',
+                VALUES (?, ?, ?, ?, ?, 'REDEMPTION', 'AUTHORIZED',
                         50.00, 0.0000, 0.00, 50.00, '{}'::jsonb, NOW(), ?)
-                """, UUID.randomUUID(), SESSION_ID, firstCaseId, BENEFICIARY_ID, UUID.randomUUID());
+                """, UUID.randomUUID(), SESSION_ID, firstCaseId, BENEFICIARY_ID,
+                OPERATOR_ID, UUID.randomUUID());
     }
 
     private void insertCase(UUID caseId, UUID planId, UUID allocationId) {

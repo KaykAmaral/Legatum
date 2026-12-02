@@ -31,6 +31,7 @@ public class SuccessionService {
     private final ConfirmationRepository confirmations;
     private final JurisdictionRepository jurisdictions;
     private final ContestationRepository contestations;
+    private final OperationRepository operations;
     private final PortfolioCommandService portfolios;
     private final AuthorizationPolicy authorization;
     private final ObjectMapper objectMapper;
@@ -41,6 +42,7 @@ public class SuccessionService {
             ConfirmationRepository confirmations,
             JurisdictionRepository jurisdictions,
             ContestationRepository contestations,
+            OperationRepository operations,
             PortfolioCommandService portfolios,
             AuthorizationPolicy authorization,
             ObjectMapper objectMapper) {
@@ -49,6 +51,7 @@ public class SuccessionService {
         this.confirmations = confirmations;
         this.jurisdictions = jurisdictions;
         this.contestations = contestations;
+        this.operations = operations;
         this.portfolios = portfolios;
         this.authorization = authorization;
         this.objectMapper = objectMapper;
@@ -208,6 +211,27 @@ public class SuccessionService {
                         "Contestação resolvida",
                         "Resultado: " + contestation.status() + ".",
                         contestation.resolvedAt()));
+            }
+        });
+        operations.findTimeline(caseId, actor.sessionId()).forEach(operation -> {
+            entries.add(new CaseTimelineEntry(
+                    "OPERATION_REQUESTED",
+                    "Operação solicitada",
+                    "Tipo da operação: " + operation.type() + ".",
+                    operation.requestedAt()));
+            if (operation.authorizedAt() != null) {
+                entries.add(new CaseTimelineEntry(
+                        "OPERATION_AUTHORIZED",
+                        "Operação autorizada",
+                        "As condições foram verificadas para a operação.",
+                        operation.authorizedAt()));
+            }
+            if (operation.executedAt() != null) {
+                entries.add(new CaseTimelineEntry(
+                        "OPERATION_EXECUTED",
+                        "Operação simulada executada",
+                        "A execução simulada foi concluída uma única vez.",
+                        operation.executedAt()));
             }
         });
         entries.add(new CaseTimelineEntry(
