@@ -4,6 +4,12 @@ Base estrutural do desafio D6 — Cartório digital, Hacklab Glina.
 
 O projeto está em implementação incremental conforme o backlog. A base inicial do frontend foi preparada na EP01 e a infraestrutura, o banco e os pipelines foram preparados na EP02.
 
+## Experiência visual
+
+A interface segue a identidade Legatum: azul-petróleo, dourado e marfim, títulos em Playfair Display e interface em Inter. A demonstração pública começa pela escolha de uma família fictícia e permite acessar diretamente os perfis de investidor, beneficiário, confirmador, analista e operador, sem cadastro. Cada visitante recebe uma sessão de dados isolada com validade de 24 horas.
+
+Todos os personagens, países, jurisdições, valores, pareceres e operações da demonstração são fictícios.
+
 ## Organização
 
 - `frontend/`: React, TypeScript, Vite e Tailwind CSS.

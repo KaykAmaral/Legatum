@@ -1,140 +1,43 @@
 import { useEffect, useState } from 'react'
+import hero from './assets/olive-courtyard.png'
 
-const demoSessionId = '00000000-0000-0000-0000-000000000001'
-const demoPassword = 'legatum-demo'
-const demoAccounts = [
-  { label: 'Titular', email: 'titular@legatum.demo' },
-  { label: 'Beneficiário', email: 'beneficiario@legatum.demo' },
-  { label: 'Confirmador', email: 'confirmador@legatum.demo' },
-  { label: 'Confirmador 2', email: 'confirmador2@legatum.demo' },
-  { label: 'Analista', email: 'analista@legatum.demo' },
-  { label: 'Executor', email: 'executor@legatum.demo' },
-]
+type Role='INVESTOR'|'BENEFICIARY'|'CONFIRMER'|'ANALYST'|'OPERATOR'
+type Account={email:string;label:string;role:Role}
+type User={fullName:string;email:string;role:Role}
+const roles:Record<Role,string>={INVESTOR:'Investidor',BENEFICIARY:'Beneficiário',CONFIRMER:'Confirmador',ANALYST:'Analista',OPERATOR:'Operador'}
+const descriptions:Record<Role,string>={INVESTOR:'Organize o patrimônio e defina seu legado.',BENEFICIARY:'Acompanhe cada etapa com clareza.',CONFIRMER:'Revise evidências de forma independente.',ANALYST:'Decida casos que exigem revisão humana.',OPERATOR:'Execute operações patrimoniais elegíveis.'}
+const fallback:Account[]=[
+ {email:'titular@legatum.demo',label:'Carlos Almeida',role:'INVESTOR'},
+ {email:'beneficiario@legatum.demo',label:'Miguel Almeida',role:'BENEFICIARY'},
+ {email:'confirmador@legatum.demo',label:'Helena Costa',role:'CONFIRMER'},
+ {email:'analista@legatum.demo',label:'Laura Nunes',role:'ANALYST'},
+ {email:'executor@legatum.demo',label:'Rafael Lima',role:'OPERATOR'}]
+const families=[{id:'almeida',name:'Família Almeida',country:'Brasil',rule:'A',value:'US$ 100.000,00',destined:'US$ 40.000,00',initials:'FA'},{id:'moreau',name:'Família Moreau',country:'França',rule:'B',value:'€ 180.000,00',destined:'€ 72.000,00',initials:'FM'}]
 
-type CurrentUser = { fullName: string; email: string; role: string }
-type CsrfResponse = { parameterName: string; token: string }
+function Brand(){return <div className="brand"><i>L</i><span><b>LEGATUM</b><small>PATRIMÔNIO E LEGADO</small></span></div>}
+function Landing({go}:{go:()=>void}){return <div className="landing"><header><Brand/><nav><a href="#purpose">Sobre nós</a><button onClick={go}>Acessar</button></nav></header><main><section className="hero"><div className="heroCopy"><p className="eyebrow">PLANEJAMENTO SUCESSÓRIO INTERNACIONAL</p><h1>Seu patrimônio<br/>atravessa fronteiras.<br/><em>Seu legado também.</em></h1><p>Proteja o futuro de quem importa. Uma jornada sucessória segura, transparente e humana.</p><button className="primary" onClick={go}>Conheça o Legatum →</button></div><img src={hero} alt="Oliveira em um pátio mediterrâneo"/></section><section className="trust"><div>♢<b>Segurança</b><small>Proteção em cada decisão</small></div><div>◎<b>Sem fronteiras</b><small>Jornadas internacionais</small></div><div>◉<b>Transparência</b><small>Cada etapa explicada</small></div></section><section className="purpose" id="purpose"><p className="eyebrow">NOSSO PROPÓSITO</p><h2>O patrimônio de uma vida<br/>merece um futuro seguro.</h2><p>Simplificamos a jornada sucessória internacional, conectando famílias e instituições em um processo transparente.</p><button className="link" onClick={go}>Iniciar demonstração →</button></section></main><footer><Brand/><span>Hacklab Glina 2026 · Desafio D6</span><span>Protótipo demonstrativo. Dados e operações fictícios.</span></footer></div>}
+function DemoHead({back}:{back:()=>void}){return <header className="demoHead"><button onClick={back}>← Voltar</button><Brand/><span>AMBIENTE DEMONSTRATIVO</span></header>}
+function Families({select,back}:{select:(id:string)=>void;back:()=>void}){return <div className="selectPage"><DemoHead back={back}/><main><p className="eyebrow">ETAPA 1 DE 2</p><h1>Escolha uma família fictícia</h1><p>Explore duas jornadas internacionais diferentes. Você poderá trocar depois.</p><div className="familyGrid">{families.map(f=><button className="family" key={f.id} onClick={()=>select(f.id)}><i>{f.initials}</i><span><b>{f.name}</b><small>{f.country} · Jurisdição fictícia {f.rule}</small><em>CENÁRIO DEMONSTRATIVO</em></span><strong>→</strong></button>)}</div><aside>♢ Uma cópia do cenário é preservada neste navegador para não interferir na jornada de outros visitantes.</aside></main></div>}
+function Profiles({accounts,select,back,busy,error,family}:{accounts:Account[];select:(a:Account)=>void;back:()=>void;busy:boolean;error:string;family:string}){return <div className="selectPage"><DemoHead back={back}/><main><p className="eyebrow">ETAPA 2 DE 2 · {families.find(f=>f.id===family)?.name.toUpperCase()}</p><h1>Como você quer explorar?</h1><p>Entre diretamente em um dos cinco perfis. Não é necessário cadastro.</p><div className="profileGrid">{accounts.filter((a,i)=>a.role!=='CONFIRMER'||i===accounts.findIndex(x=>x.role==='CONFIRMER')).map(a=><button disabled={busy} className="profile" key={a.role} onClick={()=>select(a)}><i>{a.label[0]}</i><span><b>{roles[a.role]}</b><small>{descriptions[a.role]}</small><em>{a.label}</em></span><strong>→</strong></button>)}</div>{error&&<p className="error">{error}</p>}<aside>Acesso público para avaliação · Credenciais inseridas automaticamente</aside></main></div>}
+function Status({children,green=false}:{children:React.ReactNode;green?:boolean}){return <span className={'status '+(green?'green':'')}>{children}</span>}
+function Stat({label,value,note}:{label:string;value:string;note:string}){return <article className="stat"><small>{label}</small><b>{value}</b><span>{note}</span></article>}
+const events=['Evento comunicado','Evidências verificadas','Confirmações independentes','Revisão humana','Operação patrimonial']
+function Investor({f}:{f:typeof families[0]}){return <><Title eyebrow="VISÃO GERAL" title="Olá, Carlos." text="Seu patrimônio. Suas escolhas. Seu legado." action="Gerenciar beneficiários"/><div className="stats"><Stat label="PATRIMÔNIO INTERNACIONAL" value={f.value} note={f.name+' · Jurisdição fictícia '+f.rule}/><Stat label="ATIVOS REGISTRADOS" value="3" note="Verificados hoje"/><Stat label="PLANO ATIVO" value="Versão 2" note="100% distribuído"/></div><div className="cols"><section className="panel"><Head title="Distribuição do seu legado" badge="100% distribuído"/><div className="distribution"><div className="donut"><span>100%<small>destinado</small></span></div><ul><li>Miguel Almeida <b>40%</b></li><li>Sofia Almeida <b>35%</b></li><li>Instituto Horizonte <b>25%</b></li></ul></div></section><section className="panel"><Head title="Histórico recente"/><ul className="list"><li>✓ <span><b>Plano atualizado</b><small>Versão 2 · há 2 dias</small></span></li><li>◇ <span><b>Ativo verificado</b><small>ETF Global · há 5 dias</small></span></li><li>♧ <span><b>Beneficiário incluído</b><small>há 8 dias</small></span></li></ul></section></div></>}
+function Beneficiary({f}:{f:typeof families[0]}){let b=f.rule==='B';return <><Title eyebrow="MEU LEGADO" title="Estamos com você, Miguel." text="Acompanhe cada etapa. Explicamos o que aconteceu e o que vem a seguir."/><div className="stats two"><Stat label="PATRIMÔNIO DESTINADO" value={f.destined} note="Valor preservado no registro do evento"/><Stat label="PROCESSO SUCESSÓRIO" value="#002" note={'Jurisdição fictícia '+f.rule}/></div><div className="cols"><section className="panel"><Head title="Linha do tempo"/><div className="timeline">{events.map((e,i)=><div className={i<3?'done':b&&i===3?'active':''} key={e}><i>{i<3?'✓':i+1}</i><span><b>{e}</b><small>{i===3?'Obrigatória na jurisdição fictícia B':'Registro seguro e rastreável'}</small></span></div>)}</div></section><section className="panel centered"><b className="bigIcon">⌛</b><p className="eyebrow">PRÓXIMA ETAPA</p><h2>{b?'Revisão humana':'Período de contestação'}</h2><p>{b?'A regra fictícia B exige uma análise humana antes de qualquer operação.':'A regra fictícia A aguarda o encerramento do prazo.'}</p><button className="secondary">Ver detalhes</button></section></div></>}
+function Confirmer(){return <><Title eyebrow="CONFIRMAÇÃO INDEPENDENTE" title="Processos atribuídos" text="Confirme somente aquilo que você verificou de forma independente."/><section className="panel"><Head title="Aguardando sua confirmação" badge="1 pendência"/><div className="caseRow"><span><small>PROCESSO</small><b>#002 · Família Moreau</b></span><span><small>JURISDIÇÃO</small><b>Fictícia B</b></span><span><small>EVIDÊNCIAS</small><b>3 verificadas</b></span><Status>Pendente</Status><button className="secondary">Revisar evidências →</button></div></section><section className="panel note"><b>i</b><p><strong>Por que a confirmação é independente?</strong><br/>O registro é vinculado ao conjunto exato de evidências e não pode ser duplicado.</p></section></>}
+function Analyst(){return <><Title eyebrow="ANÁLISE SUCESSÓRIA" title="Casos que precisam de você" text="Decisões humanas permanecem justificadas, rastreáveis e auditáveis."/><div className="cols"><section className="panel"><Head title="Processo #002" badge="Pendente"/><p className="muted">Família Moreau · Jurisdição fictícia B · Versão 1.0</p><div className="callout"><b>Revisão humana obrigatória</b><p>Documentos e confirmações foram validados. A conclusão continua bloqueada até a decisão humana.</p></div><ul className="checks"><li>✓ Documentos obrigatórios aprovados</li><li>✓ Duas confirmações independentes</li><li>✓ Nenhuma contestação aberta</li><li className="pending">! Decisão humana pendente</li></ul><div className="actions"><button className="danger">Rejeitar</button><button className="primary">Aprovar revisão</button></div></section><section className="panel"><Head title="Base da decisão"/><dl><div><dt>Valor destinado</dt><dd>€ 72.000,00</dd></div><div><dt>Regra aplicada</dt><dd>B · versão 1</dd></div><div><dt>Contexto</dt><dd>9f42…a810</dd></div><div><dt>Prazo</dt><dd>72 horas</dd></div></dl><button className="secondary full">Consultar evidências</button></section></div><section className="panel audit"><i>✓</i><span><p className="eyebrow">TRILHA DE AUDITORIA</p><h2>Cadeia de registros íntegra</h2><small>Verificação SHA-256 concluída · 18 eventos encadeados</small></span><button className="secondary">Verificar integridade</button></section></>}
+function Operator(){return <><Title eyebrow="OPERAÇÕES PATRIMONIAIS" title="Operações autorizadas" text="Execute apenas operações elegíveis, preservando a separação de responsabilidades."/><div className="cols equal">{[['Portabilidade','US$ 40.000,00','US$ 0,00','Autorizada'],['Resgate','€ 72.000,00','€ 7.200,00','Aguardando autorização']].map(x=><section className="panel operation" key={x[0]}><Status green={x[0]==='Portabilidade'}>{x[3]}</Status><h2>{x[0]}</h2><p>Processo #00{x[0]==='Portabilidade'?'1':'2'} · Cenário fictício</p><dl><div><dt>Valor bruto</dt><dd>{x[1]}</dd></div><div><dt>Penalidade</dt><dd>{x[2]}</dd></div><div><dt>Valor líquido</dt><dd>{x[0]==='Portabilidade'?x[1]:'€ 64.800,00'}</dd></div></dl><button className={x[0]==='Portabilidade'?'primary full':'secondary full'}>{x[0]==='Portabilidade'?'Revisar e executar':'Ver pendências'}</button></section>)}</div></>}
+function Title({eyebrow,title,text,action}:{eyebrow:string;title:string;text:string;action?:string}){return <div className="title"><span><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><small>{text}</small></span>{action&&<button className="primary">{action}</button>}</div>}
+function Head({title,badge}:{title:string;badge?:string}){return <div className="panelHead"><h2>{title}</h2>{badge&&<Status green={badge.includes('100')}>{badge}</Status>}</div>}
+function Dashboard({user,family,switcher,logout}:{user:User;family:string;switcher:()=>void;logout:()=>void}){let f=families.find(x=>x.id===family)??families[0];let [menu,setMenu]=useState(false);return <div className="shell"><aside className={menu?'open':''}><Brand/><div className="familyBadge"><i>{f.initials}</i><span><b>{f.name}</b><small>Jurisdição fictícia {f.rule}</small></span></div><nav>{['Visão geral','Processos','Evidências','Histórico'].map((x,i)=><button className={i===0?'active':''} key={x}>◇ {x}</button>)}</nav><div className="bottom"><button onClick={switcher}>⇄ Trocar perfil</button><button onClick={logout}>↪ Sair</button></div></aside><main className="dash"><header><button className="menu" onClick={()=>setMenu(!menu)}>☰</button><span><small>LEGATUM / {roles[user.role].toUpperCase()}</small><em>Ambiente demonstrativo · Dados fictícios</em></span><div className="person"><i>{user.fullName[0]}</i><span><b>{user.fullName}</b><small>{roles[user.role]}</small></span></div></header><div className="content">{user.role==='INVESTOR'?<Investor f={f}/>:user.role==='BENEFICIARY'?<Beneficiary f={f}/>:user.role==='CONFIRMER'?<Confirmer/>:user.role==='ANALYST'?<Analyst/>:<Operator/>}</div></main></div>}
 
-async function getCsrf() {
-  const response = await fetch('/api/auth/csrf', { credentials: 'include' })
-  if (!response.ok) throw new Error('Não foi possível iniciar uma sessão segura.')
-  return (await response.json()) as CsrfResponse
+export default function App(){let [stage,setStage]=useState<'landing'|'family'|'profile'|'dash'>('landing'),[family,setFamily]=useState('almeida'),[accounts,setAccounts]=useState(fallback),[user,setUser]=useState<User|null>(null),[session,setSession]=useState('00000000-0000-0000-0000-000000000001'),[password,setPassword]=useState('legatum-demo'),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ useEffect(()=>{if(!localStorage.getItem('legatum-visitor'))localStorage.setItem('legatum-visitor',crypto.randomUUID());fetch('/api/auth/demo-session',{method:'POST'}).then(async r=>{if(!r.ok)throw Error();let d=await r.json();setSession(d.sessionId);setPassword(d.password);setAccounts(d.accounts.map((a:Account)=>({...a,label:a.label??fallback.find(x=>x.role===a.role)?.label}))) }).catch(()=>fetch('/api/auth/demo-accounts').then(async r=>{if(!r.ok)return;let d=await r.json();setSession(d.sessionId);setPassword(d.password)}).catch(()=>{}))},[])
+ async function csrf(){let r=await fetch('/api/auth/csrf',{credentials:'include'});return await r.json()}
+ async function login(a:Account){setBusy(true);setError('');try{let c=await csrf(),body=new URLSearchParams({username:session+'|'+a.email,password,[c.parameterName]:c.token});let r=await fetch('/api/auth/login',{method:'POST',credentials:'include',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});if(!r.ok)throw Error('Não foi possível acessar. Confirme que o backend está disponível.');setUser({fullName:a.label,email:a.email,role:a.role});setStage('dash')}catch(e){setError(e instanceof Error?e.message:'Falha ao entrar.')}finally{setBusy(false)}}
+ async function logout(){try{let c=await csrf();await fetch('/api/auth/logout',{method:'POST',credentials:'include',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({[c.parameterName]:c.token})})}finally{setUser(null);setStage('landing')}}
+ if(stage==='landing')return <Landing go={()=>setStage('family')}/>
+ if(stage==='family')return <Families back={()=>setStage('landing')} select={x=>{setFamily(x);localStorage.setItem('legatum-family',x);setStage('profile')}}/>
+ if(stage==='profile')return <Profiles accounts={accounts} family={family} back={()=>setStage('family')} select={login} busy={busy} error={error}/>
+ return user?<Dashboard user={user} family={family} switcher={()=>setStage('profile')} logout={logout}/>:<Landing go={()=>setStage('family')}/>
 }
-
-function App() {
-  const [email, setEmail] = useState(demoAccounts[0].email)
-  const [password, setPassword] = useState(demoPassword)
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null)
-  const [message, setMessage] = useState('')
-  const [loading, setLoading] = useState(false)
-
-  useEffect(() => {
-    fetch('/api/auth/me', { credentials: 'include' }).then(async (response) => {
-      if (response.ok) setCurrentUser((await response.json()) as CurrentUser)
-    })
-  }, [])
-
-  async function login(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setLoading(true)
-    setMessage('')
-    try {
-      const csrf = await getCsrf()
-      const body = new URLSearchParams({
-        username: `${demoSessionId}|${email}`,
-        password,
-        [csrf.parameterName]: csrf.token,
-      })
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body,
-      })
-      if (!response.ok) throw new Error('Credenciais inválidas.')
-      const me = await fetch('/api/auth/me', { credentials: 'include' })
-      if (!me.ok) throw new Error('A sessão não pôde ser confirmada.')
-      setCurrentUser((await me.json()) as CurrentUser)
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Não foi possível entrar.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function logout() {
-    setLoading(true)
-    try {
-      const csrf = await getCsrf()
-      const body = new URLSearchParams({ [csrf.parameterName]: csrf.token })
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body,
-      })
-      setCurrentUser(null)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <main className="min-h-screen bg-slate-950 px-5 py-10 text-slate-100">
-      <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[1.05fr_0.95fr]">
-        <section className="flex flex-col justify-center">
-          <p className="text-sm font-semibold uppercase tracking-[0.25em] text-indigo-300">Cartório digital</p>
-          <h1 className="mt-4 text-5xl font-bold tracking-tight">Legatum</h1>
-          <p className="mt-5 max-w-xl text-lg leading-8 text-slate-300">
-            Ambiente demonstrativo. Escolha um dos cinco perfis abaixo para testar as permissões do sistema.
-          </p>
-          <div className="mt-8 grid gap-3 sm:grid-cols-2">
-            {demoAccounts.map((account) => (
-              <button
-                className="rounded-xl border border-slate-700 bg-slate-900 p-4 text-left transition hover:border-indigo-400 hover:bg-slate-800"
-                key={account.email}
-                onClick={() => { setEmail(account.email); setPassword(demoPassword) }}
-                type="button"
-              >
-                <span className="block font-semibold text-white">{account.label}</span>
-                <span className="mt-1 block text-sm text-slate-400">{account.email}</span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
-            <strong>Credenciais públicas da demonstração:</strong> selecione um perfil e use a senha{' '}
-            <code className="rounded bg-slate-950 px-2 py-1">{demoPassword}</code>.
-          </div>
-        </section>
-
-        <section className="self-center rounded-2xl bg-white p-7 text-slate-900 shadow-2xl shadow-indigo-950/40">
-          {currentUser ? (
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Sessão autenticada</p>
-              <h2 className="mt-3 text-2xl font-bold">{currentUser.fullName}</h2>
-              <p className="mt-2 text-slate-600">{currentUser.email}</p>
-              <p className="mt-1 text-sm font-medium text-indigo-700">Perfil: {currentUser.role}</p>
-              <button className="mt-7 w-full rounded-lg border border-slate-300 px-4 py-3 font-semibold hover:bg-slate-50 disabled:opacity-60" disabled={loading} onClick={logout} type="button">
-                Sair da demonstração
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={login}>
-              <h2 className="text-2xl font-bold">Entrar na demonstração</h2>
-              <p className="mt-2 text-sm leading-6 text-slate-600">As contas abaixo são fictícias e existem somente para avaliação do projeto.</p>
-              <label className="mt-6 block text-sm font-semibold" htmlFor="email">E-mail</label>
-              <input autoComplete="username" className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200" id="email" onChange={(event) => setEmail(event.target.value)} required type="email" value={email} />
-              <label className="mt-5 block text-sm font-semibold" htmlFor="password">Senha</label>
-              <input autoComplete="current-password" className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200" id="password" onChange={(event) => setPassword(event.target.value)} required type="password" value={password} />
-              {message && <p className="mt-4 text-sm font-medium text-red-700" role="alert">{message}</p>}
-              <button className="mt-6 w-full rounded-lg bg-indigo-700 px-4 py-3 font-semibold text-white hover:bg-indigo-600 disabled:opacity-60" disabled={loading} type="submit">
-                {loading ? 'Entrando…' : 'Entrar'}
-              </button>
-            </form>
-          )}
-        </section>
-      </div>
-    </main>
-  )
-}
-
-export default App

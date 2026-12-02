@@ -27,12 +27,15 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/auth/csrf",
                                 "/api/auth/demo-accounts",
+                                "/api/auth/demo-session",
                                 "/api/auth/login",
                                 "/actuator/health",
                                 "/error")
                         .permitAll()
                         .anyRequest().authenticated())
-                .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository))
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfRepository)
+                        .ignoringRequestMatchers("/api/auth/demo-session"))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                         .sessionFixation(fixation -> fixation.changeSessionId()))
