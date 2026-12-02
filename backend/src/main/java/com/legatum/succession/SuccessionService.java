@@ -1,0 +1,227 @@
+package com.legatum.succession;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.legatum.auth.AuthenticatedUser;
+import com.legatum.auth.AuthorizationPolicy;
+import com.legatum.auth.UserRole;
+import com.legatum.notification.NotificationRepository;
+import com.legatum.portfolio.PortfolioCommandService;
+import com.legatum.portfolio.PortfolioSnapshot;
+import com.legatum.shared.ResourceNotFoundException;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+
+@Service
+public class SuccessionService {
+
+    private final SuccessionRepository repository;
+    private final NotificationRepository notifications;
+    private final PortfolioCommandService portfolios;
+    private final AuthorizationPolicy authorization;
+    private final ObjectMapper objectMapper;
+
+    SuccessionService(
+            SuccessionRepository repository,
+            NotificationRepository notifications,
+            PortfolioCommandService portfolios,
+            AuthorizationPolicy authorization,
+            ObjectMapper objectMapper) {
+        this.repository = repository;
+        this.notifications = notifications;
+        this.portfolios = portfolios;
+        this.authorization = authorization;
+        this.objectMapper = objectMapper;
+    }
+
+    @Transactional
+    public SuccessionEventView report(
+            AuthenticatedUser actor,
+            ReportSuccessionEventRequest request) {
+        authorization.requireSessionAndRole(actor, actor.sessionId(), UserRole.BENEFICIARY);
+
+        var now = OffsetDateTime.now(ZoneOffset.UTC);
+        if (request.occurredAt().isAfter(now)) {
+            throw new SuccessionConflictException("O evento não pode ocorrer no futuro");
+        }
+
+        var snapshot = portfolios.freezeForSuccession(actor.sessionId(), request.portfolioId());
+        var plan = snapshot.instructions();
+        if (plan == null || plan.distribution().isEmpty()) {
+            throw new SuccessionConflictException("A carteira não possui distribuição ativa");
+        }
+        var reporterIsBeneficiary = plan.distribution().stream()
+                .anyMatch(allocation -> allocation.beneficiaryId().equals(actor.userId()));
+        if (!reporterIsBeneficiary) {
+            throw new org.springframework.security.access.AccessDeniedException("Acesso negado");
+        }
+
+        var rule = repository.findApplicableRule(snapshot.jurisdictionCode(), request.occurredAt())
+                .orElseThrow(() -> new SuccessionConflictException(
+                        "Não existe regra jurisdicional vigente para o evento"));
+        var eventId = UUID.randomUUID();
+        var deadline = now.plusHours(rule.contestPeriodHours());
+        repository.insertEvent(
+                eventId,
+                actor.sessionId(),
+                snapshot.portfolioId(),
+                plan.id(),
+                rule.id(),
+                actor.userId(),
+                request.occurredAt(),
+                deadline,
+                snapshot.totalValue(),
+                json(snapshot),
+                snapshot.currency());
+
+        var cases = createCases(actor.sessionId(), eventId, rule.id(), snapshot);
+        return new SuccessionEventView(
+                eventId,
+                snapshot.portfolioId(),
+                plan.id(),
+                rule.id(),
+                rule.version(),
+                request.occurredAt(),
+                now,
+                deadline,
+                snapshot.totalValue(),
+                snapshot.currency(),
+                "REPORTED",
+                cases);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SuccessionCaseView> findAccessibleCases(AuthenticatedUser actor) {
+        authorization.requireSessionAndRole(
+                actor,
+                actor.sessionId(),
+                UserRole.BENEFICIARY,
+                UserRole.ANALYST,
+                UserRole.OPERATOR);
+        return switch (actor.role()) {
+            case BENEFICIARY -> repository.findCasesForBeneficiary(actor.sessionId(), actor.userId());
+            case ANALYST, OPERATOR -> repository.findAssignedCases(actor.sessionId(), actor.userId());
+            default -> List.of();
+        };
+    }
+
+    @Transactional(readOnly = true)
+    public SuccessionCaseView findAccessibleCase(AuthenticatedUser actor, UUID caseId) {
+        return findAccessibleCases(actor).stream()
+                .filter(item -> item.id().equals(caseId))
+                .findFirst()
+                .orElseThrow(ResourceNotFoundException::new);
+    }
+
+    @Transactional
+    public void assignProfessional(
+            AuthenticatedUser actor,
+            UUID caseId,
+            CaseAssignmentRequest request) {
+        authorization.requireSessionAndRole(actor, actor.sessionId(), UserRole.ANALYST);
+        if (!repository.caseExists(caseId, actor.sessionId())) {
+            throw new ResourceNotFoundException();
+        }
+        if (!repository.isAssignableProfessional(request.userId(), actor.sessionId())) {
+            throw new SuccessionConflictException("Profissional inválido para esta sessão");
+        }
+        repository.assign(caseId, actor.sessionId(), request.userId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<CaseTimelineEntry> timeline(AuthenticatedUser actor, UUID caseId) {
+        findAccessibleCase(actor, caseId);
+        var source = repository.findEventForCase(caseId, actor.sessionId())
+                .orElseThrow(ResourceNotFoundException::new);
+        var entries = new ArrayList<CaseTimelineEntry>();
+        entries.add(new CaseTimelineEntry(
+                "EVENT_REPORTED",
+                "Evento sucessório comunicado",
+                "O evento foi registrado e a fotografia patrimonial foi preservada.",
+                source.reportedAt()));
+        entries.add(new CaseTimelineEntry(
+                "CASE_CREATED",
+                "Processo individual criado",
+                "O processo foi criado para a parcela do beneficiário.",
+                source.caseCreatedAt()));
+        repository.findNotificationTimes(caseId, actor.sessionId()).forEach(time -> entries.add(
+                new CaseTimelineEntry(
+                        "NOTIFICATION_SENT",
+                        "Beneficiário notificado",
+                        "Uma notificação interna foi disponibilizada ao beneficiário.",
+                        time)));
+        entries.add(new CaseTimelineEntry(
+                "CURRENT_STATUS",
+                "Estado atual: " + source.status(),
+                "Última atualização conhecida do processo.",
+                source.caseUpdatedAt()));
+        return entries.stream()
+                .sorted(Comparator.comparing(CaseTimelineEntry::occurredAt))
+                .toList();
+    }
+
+    private List<SuccessionCaseView> createCases(
+            UUID sessionId,
+            UUID eventId,
+            UUID ruleId,
+            PortfolioSnapshot snapshot) {
+        var plan = snapshot.instructions();
+        var allocations = plan.distribution();
+        var cases = new ArrayList<SuccessionCaseView>();
+        var allocated = BigDecimal.ZERO.setScale(2);
+
+        for (var index = 0; index < allocations.size(); index++) {
+            var allocation = allocations.get(index);
+            var amount = index == allocations.size() - 1
+                    ? snapshot.totalValue().subtract(allocated)
+                    : snapshot.totalValue()
+                            .multiply(allocation.percentage())
+                            .divide(new BigDecimal("100"), 2, RoundingMode.HALF_EVEN);
+            allocated = allocated.add(amount);
+
+            var caseId = UUID.randomUUID();
+            repository.insertCase(
+                    caseId,
+                    sessionId,
+                    eventId,
+                    plan.id(),
+                    allocation.id(),
+                    ruleId,
+                    amount,
+                    json(allocation));
+            notifications.insert(UUID.randomUUID(), sessionId, allocation.beneficiaryId(), caseId);
+            var currentTime = OffsetDateTime.now(ZoneOffset.UTC);
+            cases.add(new SuccessionCaseView(
+                    caseId,
+                    eventId,
+                    allocation.beneficiaryId(),
+                    allocation.beneficiaryName(),
+                    allocation.percentage(),
+                    amount,
+                    "AWAITING_DOCUMENTS",
+                    0,
+                    currentTime,
+                    currentTime));
+        }
+        return List.copyOf(cases);
+    }
+
+    private String json(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JacksonException exception) {
+            throw new IllegalStateException("Não foi possível preservar a fotografia", exception);
+        }
+    }
+}

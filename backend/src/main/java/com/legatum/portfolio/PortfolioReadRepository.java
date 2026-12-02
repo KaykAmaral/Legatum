@@ -44,6 +44,23 @@ class PortfolioReadRepository {
                 """, this::portfolioRow, id, sessionId, investorId).stream().findFirst();
     }
 
+    Optional<PortfolioRow> lockPortfolio(UUID id, UUID sessionId) {
+        return jdbc.query("""
+                SELECT id, session_id, investor_id, name, currency, jurisdiction_code, status
+                FROM portfolios
+                WHERE id = ? AND session_id = ?
+                FOR UPDATE
+                """, this::portfolioRow, id, sessionId).stream().findFirst();
+    }
+
+    Optional<PortfolioRow> findPortfolio(UUID id, UUID sessionId) {
+        return jdbc.query("""
+                SELECT id, session_id, investor_id, name, currency, jurisdiction_code, status
+                FROM portfolios
+                WHERE id = ? AND session_id = ?
+                """, this::portfolioRow, id, sessionId).stream().findFirst();
+    }
+
     List<AssetRow> findAssets(UUID portfolioId, UUID sessionId) {
         return jdbc.query("""
                 SELECT id, name, symbol, quantity, unit_price, currency

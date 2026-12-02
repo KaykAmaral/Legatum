@@ -44,6 +44,18 @@ public class PortfolioQueryService {
         var portfolio = repository.findOwnedPortfolio(portfolioId, actor.sessionId(), actor.userId())
                 .orElseThrow(ResourceNotFoundException::new);
 
+        return buildView(portfolio);
+    }
+
+    PortfolioView loadPortfolio(UUID sessionId, UUID portfolioId) {
+        var portfolio = repository.findPortfolio(portfolioId, sessionId)
+                .orElseThrow(ResourceNotFoundException::new);
+
+        return buildView(portfolio);
+    }
+
+    private PortfolioView buildView(PortfolioReadRepository.PortfolioRow portfolio) {
+
         var assets = repository.findAssets(portfolio.id(), portfolio.sessionId()).stream()
                 .map(asset -> new PortfolioView.AssetView(
                         asset.id(),

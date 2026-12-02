@@ -10,6 +10,7 @@ public record PortfolioSnapshot(
         UUID sessionId,
         OffsetDateTime capturedAt,
         String currency,
+        String jurisdictionCode,
         BigDecimal totalValue,
         List<AssetSnapshot> assets,
         PlanSnapshot instructions) {

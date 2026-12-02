@@ -5,6 +5,7 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.legatum.auth.AuthenticatedUser;
@@ -32,6 +33,19 @@ public class PortfolioCommandService {
         var current = queries.loadOwnedPortfolio(actor, portfolioId);
         var snapshot = snapshot(actor.sessionId(), current);
         repository.markInSuccession(portfolioId, actor.sessionId());
+        return snapshot;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PortfolioSnapshot freezeForSuccession(UUID sessionId, UUID portfolioId) {
+        var locked = repository.lockPortfolio(portfolioId, sessionId)
+                .orElseThrow(com.legatum.shared.ResourceNotFoundException::new);
+        if (!"ACTIVE".equals(locked.status())) {
+            throw new PortfolioNotEditableException();
+        }
+
+        var snapshot = snapshot(sessionId, queries.loadPortfolio(sessionId, portfolioId));
+        repository.markInSuccession(portfolioId, sessionId);
         return snapshot;
     }
 
@@ -66,6 +80,7 @@ public class PortfolioCommandService {
                 sessionId,
                 OffsetDateTime.now(ZoneOffset.UTC),
                 portfolio.currency(),
+                portfolio.jurisdictionCode(),
                 portfolio.totalValue(),
                 assets,
                 plan);
