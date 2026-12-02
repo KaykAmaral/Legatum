@@ -35,6 +35,8 @@ O login da banca é intencionalmente público. Selecione na tela um dos cinco pe
 
 Essas credenciais pertencem exclusivamente à demonstração e não devem ser reutilizadas em outros ambientes. O banco armazena somente o hash BCrypt da senha.
 
+A consulta patrimonial e o modelo de congelamento estão documentados em [patrimônio, histórico e fotografia](docs/architecture/portfolio-snapshots.md).
+
 ## Referências prioritárias
 
 Estas são as fontes número 1 de consulta do projeto nos temas correspondentes. Antes de definir requisitos técnicos ou implementar uma task relacionada, consulte primeiro a referência aplicável.
