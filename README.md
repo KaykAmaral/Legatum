@@ -39,6 +39,8 @@ A consulta patrimonial e o modelo de congelamento estão documentados em [patrim
 
 O histórico de indicações e as regras para novas versões estão documentados em [versionamento de beneficiários](docs/architecture/beneficiary-versioning.md).
 
+O fluxo de comunicação, criação dos processos e notificações está documentado em [eventos e processos sucessórios](docs/architecture/succession-workflow.md).
+
 ## Referências prioritárias
 
 Estas são as fontes número 1 de consulta do projeto nos temas correspondentes. Antes de definir requisitos técnicos ou implementar uma task relacionada, consulte primeiro a referência aplicável.
