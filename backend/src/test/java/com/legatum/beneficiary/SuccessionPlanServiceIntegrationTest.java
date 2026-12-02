@@ -146,6 +146,29 @@ class SuccessionPlanServiceIntegrationTest {
     }
 
     @Test
+    void rejectsPercentagesOutsideTheAllowedRangeThroughTheApi() throws Exception {
+        var authentication = UsernamePasswordAuthenticationToken.authenticated(
+                investor, null, investor.getAuthorities());
+
+        for (var invalid : List.of("-0.0001", "100.0001")) {
+            mvc.perform(post("/api/portfolios/{portfolioId}/succession-plans", PORTFOLIO_ID)
+                            .with(authentication(authentication))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "beneficiaries": [{
+                                        "beneficiaryId": "%s",
+                                        "relationship": "FILHO",
+                                        "percentage": %s
+                                      }]
+                                    }
+                                    """.formatted(FIRST_BENEFICIARY_ID, invalid)))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void rejectsADuplicatedBeneficiary() {
         var request = new SaveSuccessionPlanRequest(
                 null,

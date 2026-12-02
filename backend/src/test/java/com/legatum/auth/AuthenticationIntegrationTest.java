@@ -1,17 +1,23 @@
 package com.legatum.auth;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.UUID;
+
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -22,6 +28,41 @@ class AuthenticationIntegrationTest {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    @Transactional
+    void createsIndependentDemoSessionsWithTwoCompleteFamilyPortfolios() throws Exception {
+        var first = mvc.perform(post("/api/auth/demo-session"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accounts.length()").value(5))
+                .andExpect(jsonPath("$.accounts[0].role").value("INVESTOR"))
+                .andReturn();
+        var second = mvc.perform(post("/api/auth/demo-session"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        var firstSession = UUID.fromString(JsonPath.read(
+                first.getResponse().getContentAsString(), "$.sessionId"));
+        var secondSession = UUID.fromString(JsonPath.read(
+                second.getResponse().getContentAsString(), "$.sessionId"));
+
+        assertThat(firstSession).isNotEqualTo(secondSession);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM portfolios WHERE session_id = ?",
+                Integer.class, firstSession)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM portfolios WHERE session_id = ?",
+                Integer.class, secondSession)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE session_id = ? AND active = TRUE",
+                Integer.class, firstSession)).isEqualTo(6);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM succession_plans WHERE session_id = ?",
+                Integer.class, firstSession)).isEqualTo(2);
+    }
 
     @Test
     void authenticatesPublicDemoAccountAndKeepsItsRoleAndSession() throws Exception {
