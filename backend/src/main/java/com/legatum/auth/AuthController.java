@@ -6,12 +6,19 @@ import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.legatum.demo.DemoSessionService;
 
 @RestController
 @RequestMapping("/api/auth")
 class AuthController {
+    private final DemoSessionService demoSessions;
+
+    AuthController(DemoSessionService demoSessions) {
+        this.demoSessions = demoSessions;
+    }
 
     private static final UUID DEMO_SESSION_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final String DEMO_PASSWORD = "legatum-demo";
@@ -32,6 +39,11 @@ class AuthController {
                         new DemoAccount("confirmador@legatum.demo", "Confirmador", UserRole.CONFIRMER),
                         new DemoAccount("analista@legatum.demo", "Analista", UserRole.ANALYST),
                         new DemoAccount("executor@legatum.demo", "Executor", UserRole.OPERATOR)));
+    }
+
+    @PostMapping("/demo-session")
+    DemoSessionService.DemoSession createDemoSession() {
+        return demoSessions.create();
     }
 
     @GetMapping("/me")
