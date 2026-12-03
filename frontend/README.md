@@ -1,6 +1,6 @@
 # Frontend do Legatum
 
-Base do frontend construída com React, TypeScript, Vite e Tailwind CSS.
+Frontend construído com React, TypeScript, Vite e Tailwind CSS.
 
 ## Comandos
 
@@ -11,4 +11,14 @@ pnpm lint
 pnpm build
 ```
 
-Esta etapa contém somente a configuração inicial. Funcionalidades e telas do produto serão implementadas nas issues correspondentes.
+## Deploy na Vercel
+
+Configure `frontend` como diretório raiz do projeto. A Vercel detecta o Vite e
+publica o conteúdo gerado em `dist`.
+
+O arquivo `vercel.json` encaminha as chamadas feitas para `/api` ao backend do
+Render. Assim, a sessão demonstrativa e a proteção CSRF permanecem no mesmo
+domínio visto pelo navegador, sem expor uma URL diferente no código do frontend.
+
+A branch de produção é `deploy`, atualizada pelo fluxo de CI/CD a partir da
+`main`.
