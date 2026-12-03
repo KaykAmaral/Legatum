@@ -18,8 +18,10 @@ auditoria encadeada por SHA-256.
 ## Como testar
 
 Acesse https://legatum-ten.vercel.app/. Não é necessário cadastro. Clique em
-“Acessar”, escolha Família Almeida ou Família Moreau e depois selecione um dos
-cinco perfis: investidor, beneficiário, confirmador, analista ou operador. As
+“Acessar”, escolha Família Almeida, Família Moreau ou Família Schneider e depois
+selecione um dos cinco perfis: investidor, beneficiário, confirmador, analista
+ou operador. Cada família possui pessoas, retratos, quantidade de beneficiários,
+regras e valores fictícios próprios. As
 credenciais demonstrativas são inseridas automaticamente. Use “Trocar perfil”
 para observar a mesma família por outro papel e “Sair” para encerrar a sessão.
 Cada visitante recebe dados isolados por 24 horas. O primeiro acesso pode ser
@@ -44,10 +46,10 @@ da sessão, login demonstrativo, painel do investidor e logout.
 
 ## Limitações
 
-É um MVP com dados e operações fictícios. Os painéis dos cinco perfis estão
-disponíveis, mas os itens laterais “Processos”, “Evidências” e “Histórico” e
-alguns botões internos ainda não trocam ou executam conteúdo pela interface. Não
-há documentos reais, identidade civil, assinatura digital, pagamentos ou
+É um MVP com dados e operações fictícios. Os painéis dos cinco perfis permitem
+navegar por visão geral, processos, evidências e histórico, mas ações críticas
+não simulam decisões ou execuções patrimoniais bem-sucedidas. Não há documentos
+reais, identidade civil, assinatura digital, pagamentos ou
 integração com cartórios, governos e instituições financeiras. As regras A e B
 não representam legislação. O encadeamento SHA-256 não é blockchain. Serviços
 gratuitos podem apresentar inicialização lenta ou indisponibilidade externa.

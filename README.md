@@ -110,10 +110,10 @@ Não inclua credenciais reais no repositório. Consulte também os READMEs do
 
 ## Limitações do MVP
 
-- as telas internas apresentam um painel por perfil, mas os itens laterais
-  **Processos**, **Evidências** e **Histórico** ainda não trocam o conteúdo;
-- alguns botões apresentados nos painéis são demonstrativos e não iniciam uma
-  mutação pela interface;
+- a interface permite navegar por visão geral, processos, evidências e
+  histórico, mas não executa decisões ou operações patrimoniais reais;
+- ações críticas apresentam condições e detalhes sem simular uma mutação
+  bem-sucedida no backend;
 - evidências são somente textos fictícios; não existe upload nem validação de
   documentos reais;
 - não há integração com cartórios, instituições financeiras, identidade real,

@@ -5,11 +5,10 @@ ser interpretados como funcionalidades implementadas ou compromissos jurídicos.
 
 ## Interface
 
-- Há um painel próprio para cada um dos cinco perfis.
-- Os itens laterais **Processos**, **Evidências** e **Histórico** recebem foco
-  visual, mas não substituem o conteúdo da visão geral.
-- Alguns botões internos comunicam ações planejadas, porém ainda não iniciam
-  mutações pela interface.
+- Há um painel próprio para cada um dos cinco perfis e navegação entre visão
+  geral, processos, evidências e histórico.
+- Os botões internos conduzem ao contexto relacionado, mas decisões e operações
+  críticas não são executadas pela interface.
 - O frontend não expõe todos os recursos já disponíveis na API.
 
 ## Domínio e integrações
