@@ -1,0 +1,85 @@
+# Documentação técnica para a plataforma do Hacklab
+
+Este texto é uma versão autossuficiente para apoiar o preenchimento do campo de
+documentação técnica da plataforma. Links e limites de caracteres devem ser
+conferidos no formulário antes do envio.
+
+## O que a solução faz
+
+O Legatum é uma plataforma demonstrativa de planejamento e execução sucessória
+internacional. O investidor registra patrimônio e beneficiários; um evento
+sucessório preserva uma fotografia dos ativos e gera processos por parcela. O
+fluxo recebe evidências fictícias, confirmações independentes, eventual revisão
+humana e contestação. Um motor determinístico aplica regras jurisdicionais
+fictícias e, quando todas as condições são satisfeitas, permite simular
+portabilidade ou resgate. As ações relevantes são registradas em uma trilha de
+auditoria encadeada por SHA-256.
+
+## Como testar
+
+Acesse https://legatum-ten.vercel.app/. Não é necessário cadastro. Clique em
+“Acessar”, escolha Família Almeida ou Família Moreau e depois selecione um dos
+cinco perfis: investidor, beneficiário, confirmador, analista ou operador. As
+credenciais demonstrativas são inseridas automaticamente. Use “Trocar perfil”
+para observar a mesma família por outro papel e “Sair” para encerrar a sessão.
+Cada visitante recebe dados isolados por 24 horas. O primeiro acesso pode ser
+mais lento porque o backend usa um plano gratuito que adormece quando ocioso.
+
+## Tecnologias
+
+Frontend em React 19, TypeScript, Vite e Tailwind CSS. Backend em Java 21,
+Spring Boot, Spring Security, Spring Data JPA e Flyway. Banco PostgreSQL 16.
+CI/CD com GitHub Actions e Docker. Frontend hospedado na Vercel, API no Render e
+banco no Neon.
+
+## Testes realizados
+
+A suíte do backend valida autenticação, autorização por papel e sessão,
+distribuição de 100%, versionamento, isolamento entre visitantes, fotografia
+patrimonial, evidências, confirmações independentes e simultâneas, contestações,
+regras A/B, revisão humana, prazos, penalidade, revalidação, idempotência,
+execução única e integridade da auditoria. O frontend foi validado com lint e
+build. A demonstração publicada foi verificada quanto ao carregamento, criação
+da sessão, login demonstrativo, painel do investidor e logout.
+
+## Limitações
+
+É um MVP com dados e operações fictícios. Os painéis dos cinco perfis estão
+disponíveis, mas os itens laterais “Processos”, “Evidências” e “Histórico” e
+alguns botões internos ainda não trocam ou executam conteúdo pela interface. Não
+há documentos reais, identidade civil, assinatura digital, pagamentos ou
+integração com cartórios, governos e instituições financeiras. As regras A e B
+não representam legislação. O encadeamento SHA-256 não é blockchain. Serviços
+gratuitos podem apresentar inicialização lenta ou indisponibilidade externa.
+
+## Dados fictícios
+
+Famílias, pessoas, vínculos, países, jurisdições, patrimônios, evidências,
+pareceres, prazos e operações são inteiramente fictícios e existem somente para
+a demonstração. A solução não oferece aconselhamento jurídico ou financeiro.
+
+## Componentes e licenças
+
+As principais dependências são React, Vite e Tailwind (MIT), TypeScript
+(Apache-2.0), Spring Boot e Flyway Community (Apache-2.0), Hibernate ORM
+(LGPL-2.1-or-later), PostgreSQL JDBC (BSD-2-Clause), PostgreSQL (PostgreSQL
+License) e OpenJDK/Temurin (GPL-2.0 com Classpath Exception). A lista detalhada e
+as versões estão no repositório em `docs/references/third-party-licenses.md`.
+O Hibernate apresenta uma pendência de compatibilidade com a vedação a copyleft
+dos itens 9.5 e 13.5 do edital; ela precisa ser esclarecida ou resolvida antes
+da submissão.
+
+## Uso de inteligência artificial
+
+Foi utilizado exclusivamente ChatGPT/Codex, da OpenAI, para apoio ao
+planejamento, arquitetura, escrita e revisão de código, testes, documentação e
+para geração de toda a identidade visual e imagens do site. O responsável Kayk
+Eduardo Stedano Amaral revisou e aprovou a entrega. O MVP não chama IA durante a
+execução; o assistente da EP16 permanece pós-MVP.
+
+## Responsável e links
+
+Responsável: Kayk Eduardo Stedano Amaral.
+
+- Aplicação: https://legatum-ten.vercel.app/
+- Código e documentação: https://github.com/KaykAmaral/Legatum

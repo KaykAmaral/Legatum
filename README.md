@@ -1,73 +1,149 @@
 # Legatum
 
-Base estrutural do desafio D6 — Cartório digital, Hacklab Glina.
+Plataforma demonstrativa de planejamento e execução sucessória internacional,
+desenvolvida para o desafio **D-6 — Cartório Digital** do Hacklab Glina 2026.
 
-O projeto está em implementação incremental conforme o backlog. A base inicial do frontend foi preparada na EP01 e a infraestrutura, o banco e os pipelines foram preparados na EP02.
+> Todos os personagens, famílias, países, jurisdições, valores, documentos,
+> pareceres e operações apresentados são fictícios. O Legatum não presta
+> orientação jurídica ou financeira.
 
-## Experiência visual
+## Problema e proposta
 
-A interface segue a identidade Legatum: azul-petróleo, dourado e marfim, títulos em Playfair Display e interface em Inter. A demonstração pública começa pela escolha de uma família fictícia e permite acessar diretamente os perfis de investidor, beneficiário, confirmador, analista e operador, sem cadastro. Cada visitante recebe uma sessão de dados isolada com validade de 24 horas.
+Processos sucessórios internacionais envolvem pessoas, patrimônios, evidências,
+regras e profissionais de diferentes jurisdições. A fragmentação dessas etapas
+dificulta o acompanhamento e a demonstração de quem decidiu, autorizou ou
+executou cada ação.
 
-Todos os personagens, países, jurisdições, valores, pareceres e operações da demonstração são fictícios.
+O Legatum reúne essa jornada em um fluxo demonstrativo rastreável: registra o
+patrimônio e os beneficiários, preserva versões, comunica o evento sucessório,
+verifica evidências, exige confirmações independentes, aplica regras
+jurisdicionais fictícias e separa solicitação, autorização e execução de uma
+operação patrimonial.
 
-## Organização
+## Demonstração pública
 
-- `frontend/`: React, TypeScript, Vite e Tailwind CSS.
-- `backend/src/main/java/com/legatum/`: Spring Boot em monólito modular por funcionalidade.
-- `backend/src/main/resources/db/migration/`: migrations Flyway das 17 entidades do MER.
-- `backend/src/test/`: futuros testes.
-- `docker-compose.yml`: PostgreSQL para desenvolvimento e validação local.
-- `infra/`: reserva para infraestrutura adicional de deploy.
-- `docs/{requirements,architecture,references,validation}/`: documentação.
-- `docs/issues/`: 16 issues com tarefas e critérios de aceite.
-- `.github/ISSUE_TEMPLATE/`: modelo de tarefa.
-- `.github/workflows/`: CI, promoção de `main` para `deploy` e geração de artefatos.
+- Aplicação: [https://legatum-ten.vercel.app/](https://legatum-ten.vercel.app/)
+- Repositório: [https://github.com/KaykAmaral/Legatum](https://github.com/KaykAmaral/Legatum)
 
-## Decisões
+Não é necessário cadastro. Na página inicial, selecione uma das duas famílias
+fictícias e depois um dos cinco perfis disponíveis. As credenciais
+demonstrativas são inseridas automaticamente pela interface e permanecem
+intencionalmente públicas para a avaliação.
 
-Java 21, Spring Boot, JPA, PostgreSQL, Flyway, Docker e GitHub Actions. Cinco perfis, UUIDs, um papel por usuário, fotografia patrimonial, uma operação por processo, isolamento demonstrativo, JSONB seletivo, auditoria SHA-256 por sessão e IA pós-MVP.
+Cada visitante recebe uma cópia isolada dos cenários, válida por 24 horas. Veja
+o [manual da demonstração](docs/demo-guide.md) antes de avaliar os fluxos.
 
-Branches: desenvolvimento, main e deploy. O mesmo commit validado em `main` é promovido automaticamente para `deploy`.
+## Funcionalidades implementadas
 
-Os arquivos `docker-compose.yml`, `.env.example`, `.gitignore` e `.github/workflows/{ci.yml,promotion.yml,deploy.yml}` são configurados na EP02. O MER aprovado está consolidado em `docs/requirements/mer-v1.md` e implementado em três migrations.
+- cinco perfis com autorização por papel, vínculo e sessão;
+- consulta patrimonial e fotografia imutável do evento;
+- planos sucessórios versionados e distribuição exata de 100%;
+- processos por beneficiário e parcela, com linha do tempo e notificações;
+- evidências textuais fictícias e verificação independente;
+- confirmações distintas, segregação de funções e proteção contra duplicação;
+- regras jurisdicionais fictícias A e B, versionadas e determinísticas;
+- contestação com bloqueio da operação afetada;
+- portabilidade e resgate simulados, com autorização e execução separadas;
+- trilha de auditoria encadeada por SHA-256 e relatório consolidado;
+- demonstração responsiva com duas famílias e cinco pontos de vista.
 
-A árvore raiz, os módulos Java e o MER vêm das decisões aprovadas recuperadas do contexto do projeto. O guia 06-guia(1).md é apoio; as entregas obrigatórias continuam no enunciado. Parâmetros ausentes não são definidos silenciosamente: as premissas fictícias aprovadas ficam registradas neste README.
+O encadeamento SHA-256 permite verificar continuidade e adulterações na trilha
+da sessão. Ele **não é blockchain**, não oferece consenso distribuído e não deve
+ser apresentado como tal.
 
-### Premissas fictícias das jurisdições
+## Tecnologias e arquitetura
 
-Os valores abaixo foram propostos e aprovados em 2 de dezembro de 2026 apenas
-para a demonstração. Eles não representam legislação ou orientação jurídica
-real.
+| Camada | Tecnologias principais |
+| --- | --- |
+| Interface | React 19, TypeScript, Vite e Tailwind CSS |
+| API | Java 21, Spring Boot, Spring Security, Spring Data JPA e Flyway |
+| Dados | PostgreSQL 16, UUID, NUMERIC, TIMESTAMPTZ e JSONB seletivo |
+| Entrega | GitHub Actions, Docker, Render, Vercel e Neon |
+
+O backend é um monólito modular organizado por funcionalidade. O PostgreSQL é a
+fonte de verdade e suas 17 entidades são criadas por migrations Flyway. O
+frontend consome a API por `/api`; em produção, a Vercel encaminha essas chamadas
+ao Render. A branch `main` passa pelo CI e o mesmo commit validado é promovido
+para `deploy`.
+
+Mais detalhes estão no [índice da documentação](docs/README.md), no
+[MER](docs/requirements/mer-v1.md) e nas decisões em `docs/architecture/`.
+
+## Regras fictícias da demonstração
+
+Os parâmetros abaixo foram aprovados em 2 de dezembro de 2026 exclusivamente
+para o protótipo e não representam legislação real.
 
 | Regra | Versão | Vigência inicial | Confirmações | Contestação | Revisão humana | Penalidade de resgate |
 | --- | ---: | --- | ---: | ---: | --- | ---: |
 | A | 1 | 01/01/2026 00:00 UTC | 2 | 48 horas | Não | 0% |
 | B | 1 | 01/01/2026 00:00 UTC | 2 | 72 horas | Obrigatória | 10% |
 
-A avaliação também exige documentação aprovada, ausência de contestação aberta
-e encerramento do prazo aplicável. Mudanças futuras devem criar uma nova versão
-da regra em vez de alterar retroativamente processos existentes.
+Ambas também exigem documentação aprovada, ausência de contestação aberta e
+encerramento do prazo aplicável. Alterações futuras criam uma nova versão da
+regra e não mudam retroativamente processos existentes.
 
-Consulte [o backlog](docs/issues/README.md).
+## Como testar
 
-## Acesso demonstrativo
+1. Abra a [demonstração pública](https://legatum-ten.vercel.app/).
+2. Clique em **Acessar** e escolha uma família fictícia.
+3. Entre em cada perfil para comparar as informações e responsabilidades.
+4. Confirme que **Trocar perfil** preserva a família selecionada.
+5. Confirme que **Sair** encerra a sessão autenticada e volta à página inicial.
 
-O login da banca é intencionalmente público. Selecione na tela um dos cinco perfis fictícios e utilize a senha `legatum-demo`. As contas estão documentadas em [autenticação e autorização](docs/architecture/authentication-authorization.md).
+Os testes automatizados e a rastreabilidade do desafio estão descritos em
+[testes e validação](docs/validation/EP14.md) e na
+[matriz do D-6](docs/validation/traceability.md).
 
-Essas credenciais pertencem exclusivamente à demonstração e não devem ser reutilizadas em outros ambientes. O banco armazena somente o hash BCrypt da senha.
+## Execução local
 
-A consulta patrimonial e o modelo de congelamento estão documentados em [patrimônio, histórico e fotografia](docs/architecture/portfolio-snapshots.md).
+Pré-requisitos: Java 21, Docker e pnpm 11.
 
-O histórico de indicações e as regras para novas versões estão documentados em [versionamento de beneficiários](docs/architecture/beneficiary-versioning.md).
+1. Copie `.env.example` para `.env` e substitua os valores de exemplo.
+2. Inicie o PostgreSQL com `docker compose up -d database`.
+3. No diretório `backend`, execute `./mvnw spring-boot:run`.
+4. No diretório `frontend`, execute `pnpm install` e `pnpm dev`.
+5. Abra o endereço informado pelo Vite.
 
-O fluxo de comunicação, criação dos processos e notificações está documentado em [eventos e processos sucessórios](docs/architecture/succession-workflow.md).
+Não inclua credenciais reais no repositório. Consulte também os READMEs do
+[backend](backend/README.md) e do [frontend](frontend/README.md).
+
+## Limitações do MVP
+
+- as telas internas apresentam um painel por perfil, mas os itens laterais
+  **Processos**, **Evidências** e **Histórico** ainda não trocam o conteúdo;
+- alguns botões apresentados nos painéis são demonstrativos e não iniciam uma
+  mutação pela interface;
+- evidências são somente textos fictícios; não existe upload nem validação de
+  documentos reais;
+- não há integração com cartórios, instituições financeiras, identidade real,
+  assinatura digital, pagamentos ou legislação externa;
+- o plano gratuito do Render pode adormecer e tornar o primeiro acesso mais
+  lento;
+- o assistente de IA da EP16 não faz parte do MVP.
+
+Veja a lista completa e seu impacto em [limitações](docs/limitations.md).
+
+## Documentação
+
+- [Índice técnico](docs/README.md)
+- [Manual da demonstração](docs/demo-guide.md)
+- [Matriz de rastreabilidade do D-6](docs/validation/traceability.md)
+- [Componentes, versões e licenças](docs/references/third-party-licenses.md)
+- [Declaração de uso de inteligência artificial](docs/references/ai-usage.md)
+- [Texto para a plataforma do Hacklab](docs/submission/technical-documentation.md)
+- [Backlog](docs/issues/README.md)
+
+## Equipe
+
+**Kayk Eduardo Stedano Amaral** — responsável pelo projeto, pelas decisões,
+revisões e entrega final.
 
 ## Referências prioritárias
 
-Estas são as fontes número 1 de consulta do projeto nos temas correspondentes. Antes de definir requisitos técnicos ou implementar uma task relacionada, consulte primeiro a referência aplicável.
+- [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+- [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)
+- [W3C Verifiable Credentials Data Model](https://www.w3.org/TR/vc-data-model/)
 
-- **Autorização e controle de acesso:** [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
-- **Logs, auditoria e proteção de registros:** [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)
-- **Credenciais verificáveis:** [W3C Verifiable Credentials Data Model](https://www.w3.org/TR/vc-data-model/)
-
-As decisões específicas e os requisitos aprovados do Legatum continuam prevalecendo no escopo do produto. Essas referências devem orientar a implementação sem introduzir funcionalidades ou requisitos não previstos.
+Essas fontes orientam autorização, registros e credenciais verificáveis sem
+introduzir requisitos fora do escopo aprovado do Legatum.
