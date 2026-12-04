@@ -42,8 +42,19 @@ class AuthController {
     }
 
     @PostMapping("/demo-session")
-    DemoSessionService.DemoSession createDemoSession() {
-        return demoSessions.create();
+    DemoSessionService.DemoSession createDemoSession(
+            @org.springframework.web.bind.annotation.CookieValue(name="LEGATUM_VISITOR",required=false) String visitor,
+            @org.springframework.web.bind.annotation.RequestHeader(name="X-Demo-Session",required=false) UUID previous,
+            @org.springframework.beans.factory.annotation.Value("${server.servlet.session.cookie.secure:false}") boolean secure,
+            jakarta.servlet.http.HttpServletResponse response) {
+        UUID id=previous;
+        if(visitor!=null) {
+            try { id=UUID.fromString(visitor); } catch(IllegalArgumentException ignored) { id=null; }
+        }
+        var access=demoSessions.open(id);
+        response.addHeader("Set-Cookie",org.springframework.http.ResponseCookie.from("LEGATUM_VISITOR",access.sessionId().toString())
+                .path("/api/auth/demo-session").sameSite("Strict").httpOnly(true).secure(secure).maxAge(86400).build().toString());
+        return access;
     }
 
     @GetMapping("/me")

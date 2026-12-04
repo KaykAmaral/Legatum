@@ -86,6 +86,8 @@ public class JurisdictionService {
         if (!context.requiresAnalystReview() || context.status() != SuccessionCaseStatus.ANALYST_REVIEW) {
             throw new JurisdictionConflictException("O processo não está aguardando revisão do analista");
         }
+        if (request.decision()==AnalystDecision.APPROVED && context.requiresFiscal() && !context.fiscalApproved())
+            throw new JurisdictionConflictException("Registre o parecer fiscal antes da decisão");
         var contextHash = contextHash(context);
         var reviewId = UUID.randomUUID();
         if (rules.insertReview(
@@ -118,13 +120,26 @@ public class JurisdictionService {
                 .orElseThrow(ResourceNotFoundException::new), actor.sessionId());
     }
 
+    @Transactional
+    public JurisdictionOpinionView fiscalOpinion(AuthenticatedUser actor,UUID caseId,String justification) {
+        authorization.requireSessionAndRole(actor,actor.sessionId(),UserRole.ANALYST);
+        succession.findAccessibleCase(actor,caseId);
+        var context=rules.lockContext(caseId,actor.sessionId()).orElseThrow(ResourceNotFoundException::new);
+        if(!context.requiresFiscal() || context.fiscalApproved() || context.status()!=SuccessionCaseStatus.ANALYST_REVIEW)
+            throw new JurisdictionConflictException("O processo não aguarda parecer fiscal");
+        rules.recordFiscalApproval(caseId,actor.sessionId(),actor.userId());
+        audit.record(actor,"FISCAL_OPINION_REGISTERED","SUCCESSION_CASE",caseId,caseId,null,context.ruleId(),
+                null,Map.of("justification",justification.trim()));
+        return opinion(rules.findContext(caseId,actor.sessionId()).orElseThrow(),actor.sessionId());
+    }
+
     private void advanceWhenPossible(
             JurisdictionRepository.RuleEvaluationContext context,
             UUID sessionId) {
         if (context.status() != SuccessionCaseStatus.CONTESTATION_PERIOD) {
             return;
         }
-        var baseConditionsMet = context.approvedDocuments() == EvidenceType.values().length
+        var baseConditionsMet = context.approvedDocuments() == context.requiredDocuments()
                 && context.confirmations() >= context.requiredConfirmations()
                 && !OffsetDateTime.now(ZoneOffset.UTC).isBefore(context.contestDeadline())
                 && context.openContestations() == 0;
@@ -145,11 +160,11 @@ public class JurisdictionService {
         var now = OffsetDateTime.now(ZoneOffset.UTC);
         var contextHash = contextHash(context);
         var review = rules.findReview(context.caseId(), sessionId, contextHash).orElse(null);
-        var conditions = List.of(
+        var conditions = new ArrayList<>(List.of(
                 new RuleConditionView(
                         "APPROVED_DOCUMENTS",
-                        context.approvedDocuments() == EvidenceType.values().length,
-                        "Três tipos documentais aprovados"),
+                        context.approvedDocuments() == context.requiredDocuments(),
+                        context.approvedDocuments()+" de "+context.requiredDocuments()+" documentos aprovados"),
                 new RuleConditionView(
                         "INDEPENDENT_CONFIRMATIONS",
                         context.confirmations() >= context.requiredConfirmations(),
@@ -167,7 +182,9 @@ public class JurisdictionService {
                         !context.requiresAnalystReview() || review == AnalystDecision.APPROVED,
                         context.requiresAnalystReview()
                                 ? (review == null ? "Revisão pendente" : "Revisão " + review)
-                                : "Não exigida pela regra"));
+                                : "Não exigida pela regra")));
+        if(context.requiresFiscal()) conditions.add(new RuleConditionView("FISCAL_OPINION",context.fiscalApproved(),
+                context.fiscalApproved()?"Parecer fiscal registrado":"Parecer fiscal pendente"));
         var impediments = new ArrayList<String>();
         conditions.stream().filter(condition -> !condition.satisfied())
                 .map(RuleConditionView::code).forEach(impediments::add);

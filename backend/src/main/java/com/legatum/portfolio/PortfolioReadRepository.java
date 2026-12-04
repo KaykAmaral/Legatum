@@ -27,6 +27,12 @@ class PortfolioReadRepository {
                 """, UUID.class, sessionId, investorId);
     }
 
+    boolean belongsToInteractiveJourney(UUID portfolioId,UUID sessionId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM demo_workflows WHERE portfolio_id=? AND session_id=?)",
+                Boolean.class,portfolioId,sessionId));
+    }
+
     Optional<PortfolioRow> findOwnedPortfolio(UUID id, UUID sessionId, UUID investorId) {
         return jdbc.query("""
                 SELECT id, session_id, investor_id, name, currency, jurisdiction_code, status

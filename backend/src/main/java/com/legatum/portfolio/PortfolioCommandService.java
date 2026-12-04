@@ -40,7 +40,7 @@ public class PortfolioCommandService {
     public PortfolioSnapshot freezeForSuccession(UUID sessionId, UUID portfolioId) {
         var locked = repository.lockPortfolio(portfolioId, sessionId)
                 .orElseThrow(com.legatum.shared.ResourceNotFoundException::new);
-        if (!"ACTIVE".equals(locked.status())) {
+        if (!"ACTIVE".equals(locked.status()) || repository.belongsToInteractiveJourney(portfolioId,sessionId)) {
             throw new PortfolioNotEditableException();
         }
 

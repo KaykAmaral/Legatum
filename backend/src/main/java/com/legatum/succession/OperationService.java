@@ -79,13 +79,13 @@ public class OperationService {
             throw new OperationConflictException("O processo não está elegível para operação");
         }
 
+        revalidate(context, SuccessionCaseStatus.ELIGIBLE);
         var destination = validateDestination(request.type(), request.destination());
         var gross = context.allocatedAmount().setScale(2, RoundingMode.HALF_EVEN);
         var penaltyRate = request.type() == OperationType.REDEMPTION
                 ? context.redemptionPenalty().setScale(4, RoundingMode.HALF_EVEN)
                 : BigDecimal.ZERO.setScale(4);
-        var penalty = gross.multiply(penaltyRate)
-                .divide(new BigDecimal("100"), 2, RoundingMode.HALF_EVEN);
+        var penalty = OperationAmounts.penalty(gross,penaltyRate);
         var net = gross.subtract(penalty);
         var operationId = UUID.randomUUID();
         try {
@@ -222,11 +222,9 @@ public class OperationService {
             SuccessionCaseStatus expectedStatus) {
         var now = OffsetDateTime.now(ZoneOffset.UTC);
         var eligible = context.status() == expectedStatus
-                && context.approvedDocuments() == EvidenceType.values().length
-                && context.confirmations() >= context.requiredConfirmations()
-                && !now.isBefore(context.contestDeadline())
-                && context.openContestations() == 0
-                && (!context.requiresAnalystReview() || context.approvedReviews() > 0);
+                && OperationEligibility.satisfied(context.approvedDocuments() == context.requiredDocuments(),
+                        context.confirmations(),context.requiredConfirmations(),!now.isBefore(context.contestDeadline()),
+                        context.openContestations()>0,context.requiresAnalystReview(),context.approvedReviews()>0,context.requiresFiscal(),context.fiscalApproved());
         if (!eligible) {
             throw new OperationConflictException("As condições da operação não são mais válidas");
         }

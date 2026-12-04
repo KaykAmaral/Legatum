@@ -27,7 +27,7 @@ public class PortfolioMutationGuard {
         authorization.requireSessionAndRole(actor, actor.sessionId(), UserRole.INVESTOR);
         var portfolio = repository.lockOwnedPortfolio(portfolioId, actor.sessionId(), actor.userId())
                 .orElseThrow(ResourceNotFoundException::new);
-        if (!"ACTIVE".equals(portfolio.status())) {
+        if (!"ACTIVE".equals(portfolio.status()) || repository.belongsToInteractiveJourney(portfolioId,actor.sessionId())) {
             throw new PortfolioNotEditableException();
         }
     }

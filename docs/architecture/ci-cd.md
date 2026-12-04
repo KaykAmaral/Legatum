@@ -11,7 +11,7 @@
 1. Pushes e pull requests para `desenvolvimento` e `main` executam o workflow `CI`.
 2. O CI valida frontend, backend e inicialização do schema pelo Flyway em PostgreSQL.
 3. Quando o CI da `main` termina com sucesso, `promotion.yml` promove exatamente o SHA validado para `deploy` por fast-forward.
-4. Um push em `deploy` confirma que seu SHA corresponde ao de `main`, gera os artefatos de frontend e backend e os publica no GitHub Actions.
+4. Após atualizar `deploy`, a promoção chama o workflow de publicação com o mesmo SHA. Ele gera os artefatos, consulta `/release.json` na Vercel e `/api/release` pela API do Render. A verificação passa quando os dois identificadores correspondem ao commit promovido e a API consegue consultar o PostgreSQL.
 
 O workflow falha se `deploy` tiver divergido de `main`; não é aplicado force push. Alterações diretas em `deploy` devem ser impedidas pelas regras de proteção do repositório.
 
@@ -21,4 +21,4 @@ O workflow falha se `deploy` tiver divergido de `main`; não é aplicado force p
 - `promotion.yml`: escrita de conteúdo apenas para atualizar `deploy`.
 - `deploy.yml`: somente leitura do conteúdo.
 
-O destino de hospedagem será definido na EP15. Até lá, `deploy.yml` produz artefatos reproduzíveis sem assumir um provedor externo.
+A publicação pelos provedores depende das integrações Git configuradas nos respectivos projetos. A Vercel informa a revisão em `VERCEL_GIT_COMMIT_SHA` e o Render em `RENDER_GIT_COMMIT`. O endereço usado pelo verificador pode ser definido na variável de repositório `LEGATUM_SITE_URL`.

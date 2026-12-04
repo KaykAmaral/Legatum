@@ -23,7 +23,9 @@ class OperationRepository {
                 SELECT cases.id, cases.status, cases.allocated_amount, cases.version,
                        cases.jurisdiction_rule_id, allocation.beneficiary_id,
                        event.contest_deadline, rule.code AS rule_code,
-                       rule.version AS rule_version, rule.required_confirmations,
+                       rule.version AS rule_version, rule.required_confirmations,cases.required_document_count,
+                       COALESCE((rule.configuration->>'requiresFiscalOpinion')::boolean,false) AS needs_fiscal,
+                       cases.fiscal_approved_at IS NOT NULL AS fiscal_approved,
                        rule.requires_analyst_review, rule.redemption_penalty,
                        (SELECT COUNT(DISTINCT evidence.type) FROM evidences evidence
                         WHERE evidence.case_id = cases.id AND evidence.session_id = cases.session_id
@@ -62,6 +64,7 @@ class OperationRepository {
                         result.getInt("required_confirmations"),
                         result.getBoolean("requires_analyst_review"),
                         result.getBigDecimal("redemption_penalty"),
+                        result.getInt("required_document_count"),result.getBoolean("needs_fiscal"),result.getBoolean("fiscal_approved"),
                         result.getInt("approved_documents"),
                         result.getInt("confirmations"),
                         result.getInt("open_contestations"),
@@ -191,6 +194,7 @@ class OperationRepository {
             int requiredConfirmations,
             boolean requiresAnalystReview,
             BigDecimal redemptionPenalty,
+            int requiredDocuments, boolean requiresFiscal, boolean fiscalApproved,
             int approvedDocuments,
             int confirmations,
             int openContestations,

@@ -34,11 +34,11 @@ class AuthenticationIntegrationTest {
 
     @Test
     @Transactional
-    void createsIndependentDemoSessionsWithTwoCompleteFamilyPortfolios() throws Exception {
+    void createsIndependentDemoSessionsWithThreeCompleteFamilyPortfolios() throws Exception {
         var first = mvc.perform(post("/api/auth/demo-session"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accounts.length()").value(5))
-                .andExpect(jsonPath("$.accounts[0].role").value("INVESTOR"))
+                .andExpect(jsonPath("$.accounts.length()").value(6))
+                .andExpect(jsonPath("$.families.length()").value(3))
                 .andReturn();
         var second = mvc.perform(post("/api/auth/demo-session"))
                 .andExpect(status().isOk())
@@ -52,16 +52,16 @@ class AuthenticationIntegrationTest {
         assertThat(firstSession).isNotEqualTo(secondSession);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM portfolios WHERE session_id = ?",
-                Integer.class, firstSession)).isEqualTo(2);
+                Integer.class, firstSession)).isEqualTo(3);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM portfolios WHERE session_id = ?",
-                Integer.class, secondSession)).isEqualTo(2);
+                Integer.class, secondSession)).isEqualTo(3);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM users WHERE session_id = ? AND active = TRUE",
-                Integer.class, firstSession)).isEqualTo(6);
+                Integer.class, firstSession)).isEqualTo(15);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM succession_plans WHERE session_id = ?",
-                Integer.class, firstSession)).isEqualTo(2);
+                Integer.class, firstSession)).isEqualTo(3);
     }
 
     @Test

@@ -17,7 +17,7 @@ Quantidades, preços, valores e percentuais utilizam `BigDecimal`. Valores monet
 
 ## Histórico
 
-Planos sucessórios não são sobrescritos. A consulta apresenta somente a versão `ACTIVE`, mas as versões `SUPERSEDED` e `REVOKED` permanecem armazenadas para rastreabilidade. Cadastro, alteração e revogação de beneficiários serão implementados na EP05.
+Planos sucessórios não são sobrescritos. A consulta apresenta somente a versão `ACTIVE`, mas as versões `SUPERSEDED` e `REVOKED` permanecem armazenadas para rastreabilidade. A API permite cadastro, alteração e revogação de beneficiários. A demonstração interativa permite ao investidor adicionar e remover pessoas e alterar percentuais.
 
 ## Fotografia patrimonial
 
@@ -30,7 +30,7 @@ Antes do início da análise, o backend captura uma fotografia imutável contend
 - distribuição e percentuais da versão aplicada;
 - instante da captura e sessão de origem.
 
-O objeto capturado não depende de consultas posteriores. Alterações futuras no patrimônio não mudam a fotografia. Na EP06, essa fotografia será persistida no campo `succession_events.asset_snapshot` durante a criação do evento sucessório.
+O objeto capturado não depende de consultas posteriores. Alterações futuras no patrimônio não mudam a fotografia. A criação do evento sucessório persiste a fotografia em `succession_events.asset_snapshot`.
 
 ## Concorrência
 

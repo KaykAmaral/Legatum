@@ -26,7 +26,6 @@ import com.legatum.shared.ResourceNotFoundException;
 public class EvidenceService {
 
     private static final Logger SECURITY_LOG = LoggerFactory.getLogger("com.legatum.security.evidence");
-    private static final int REQUIRED_EVIDENCE_TYPES = EvidenceType.values().length;
 
     private final SuccessionRepository repository;
     private final SuccessionService succession;
@@ -50,6 +49,8 @@ public class EvidenceService {
         succession.findAccessibleCase(actor, caseId);
         var before = repository.findAuditContext(caseId, actor.sessionId())
                 .orElseThrow(ResourceNotFoundException::new);
+        if (!repository.requiredEvidence(caseId,actor.sessionId()).contains(request.type()))
+            throw new EvidenceConflictException("Tipo documental não exigido neste processo");
         if (repository.hasActiveEvidence(caseId, actor.sessionId(), request.type())) {
             throw duplicate(request.type());
         }
@@ -147,7 +148,7 @@ public class EvidenceService {
     }
 
     private void moveToReviewWhenComplete(UUID caseId, UUID sessionId) {
-        if (repository.countDistinctActiveTypes(caseId, sessionId) == REQUIRED_EVIDENCE_TYPES) {
+        if (repository.countDistinctActiveTypes(caseId, sessionId) == repository.requiredEvidence(caseId,sessionId).size()) {
             transition(caseId, sessionId,
                     SuccessionCaseStatus.AWAITING_DOCUMENTS,
                     SuccessionCaseStatus.DOCUMENT_REVIEW);
@@ -155,7 +156,7 @@ public class EvidenceService {
     }
 
     private void moveToConfirmationsWhenApproved(UUID caseId, UUID sessionId) {
-        if (repository.countDistinctApprovedTypes(caseId, sessionId) == REQUIRED_EVIDENCE_TYPES) {
+        if (repository.countDistinctApprovedTypes(caseId, sessionId) == repository.requiredEvidence(caseId,sessionId).size()) {
             transition(caseId, sessionId,
                     SuccessionCaseStatus.DOCUMENT_REVIEW,
                     SuccessionCaseStatus.AWAITING_CONFIRMATIONS);

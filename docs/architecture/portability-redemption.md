@@ -67,3 +67,8 @@ ator e versão da regra, sem valores ou destino.
 - OWASP Logging Cheat Sheet: eventos de segurança úteis sem valores financeiros,
   destino ou conteúdo pessoal.
 
+
+## Fluxo na interface demonstrativa
+
+O beneficiário informa o valor da própria parcela que deseja movimentar. O pedido e a execução revalidam o saldo disponível. A portabilidade exige uma instituição fictícia de destino. O resgate exibe desconto e líquido estimado. O operador acompanha a fila em Processos, autoriza e executa; o histórico registra ator e horário. O editor de patrimônio do investidor acrescenta ativos e não realiza saques.
+

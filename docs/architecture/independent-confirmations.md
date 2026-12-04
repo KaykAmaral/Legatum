@@ -49,5 +49,6 @@ limite mínimo de duas pessoas distintas:
 
 - `confirmador@legatum.demo`
 - `confirmador2@legatum.demo`
+- `confirmador3@legatum.demo`
 
 Ambos usam a senha fictícia pública `legatum-demo`.

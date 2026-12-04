@@ -31,6 +31,11 @@ class SuccessionRepository {
                         result.getInt("contest_period_hours")), code, occurredAt).stream().findFirst();
     }
 
+    int requiredDocuments(UUID ruleId) {
+        return jdbc.queryForObject("SELECT COALESCE((configuration->>'requiredDocumentCount')::integer, CASE code WHEN 'A' THEN 5 WHEN 'B' THEN 3 WHEN 'C' THEN 2 ELSE NULL END) FROM jurisdiction_rules WHERE id=?",
+                Integer.class,ruleId);
+    }
+
     void insertEvent(
             UUID id,
             UUID sessionId,
@@ -61,13 +66,14 @@ class SuccessionRepository {
             UUID planBeneficiaryId,
             UUID ruleId,
             BigDecimal amount,
+            int requiredDocuments,
             String allocationJson) {
         jdbc.update("""
                 INSERT INTO succession_cases
                     (id, session_id, event_id, plan_id, plan_beneficiary_id,
-                     jurisdiction_rule_id, allocated_amount, allocation_snapshot)
-                VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb))
-                """, id, sessionId, eventId, planId, planBeneficiaryId, ruleId, amount, allocationJson);
+                     jurisdiction_rule_id, allocated_amount, required_document_count, allocation_snapshot)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb))
+                """, id, sessionId, eventId, planId, planBeneficiaryId, ruleId, amount, requiredDocuments, allocationJson);
     }
 
     List<SuccessionCaseView> findCasesForBeneficiary(UUID sessionId, UUID beneficiaryId) {
@@ -82,6 +88,12 @@ class SuccessionRepository {
                   ON assignment.case_id = cases.id AND assignment.session_id = cases.session_id
                 WHERE cases.session_id = ? AND assignment.user_id = ?
                 """, sessionId, userId);
+    }
+
+    List<EvidenceType> requiredEvidence(UUID caseId, UUID sessionId) {
+        int count=jdbc.queryForObject("SELECT required_document_count FROM succession_cases WHERE id=? AND session_id=?",
+                Integer.class,caseId,sessionId);
+        return EvidenceType.forCount(count);
     }
 
     boolean caseExists(UUID caseId, UUID sessionId) {

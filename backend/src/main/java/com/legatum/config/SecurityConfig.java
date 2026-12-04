@@ -39,6 +39,7 @@ public class SecurityConfig {
                                 "/api/auth/demo-session",
                                 "/api/auth/login",
                                 "/actuator/health",
+                                "/api/release",
                                 "/error")
                         .permitAll()
                         .anyRequest().authenticated())
@@ -52,7 +53,14 @@ public class SecurityConfig {
                         .loginProcessingUrl("/api/auth/login")
                         .usernameParameter("username")
                         .passwordParameter("password")
-                        .successHandler((request, response, authentication) -> response.setStatus(204))
+                        .successHandler((request, response, authentication) -> {
+                            var session=request.getSession();
+                            session.removeAttribute("demoFamily");
+                            var family=request.getParameter("family");
+                            if(family!=null && family.matches("almeida|moreau|schneider|custom-[a-f0-9]{16}"))
+                                session.setAttribute("demoFamily",family);
+                            response.setStatus(204);
+                        })
                         .failureHandler((request, response, exception) -> writeError(response, 401))
                         .permitAll())
                 .logout(logout -> logout

@@ -224,9 +224,11 @@ class SuccessionServiceIntegrationTest {
 
     @Test
     void rejectsTheEventWhenNoApplicableRuleExists() {
-        jdbc.update("DELETE FROM jurisdiction_rules WHERE code = 'A'");
-
-        assertThatThrownBy(this::report)
+        var beforeFirstRule = jdbc.queryForObject(
+                "SELECT MIN(effective_from) - INTERVAL '1 second' FROM jurisdiction_rules WHERE code='A'",
+                OffsetDateTime.class);
+        assertThatThrownBy(() -> succession.report(reporter,
+                new ReportSuccessionEventRequest(PORTFOLIO_ID, beforeFirstRule)))
                 .isInstanceOf(SuccessionConflictException.class)
                 .hasMessageContaining("regra jurisdicional");
     }
@@ -301,10 +303,15 @@ class SuccessionServiceIntegrationTest {
         var death = submit(caseId, EvidenceType.DEATH_NOTIFICATION);
         var identity = submit(caseId, EvidenceType.IDENTITY_PROOF);
         var relationship = submit(caseId, EvidenceType.RELATIONSHIP_PROOF);
+        assertThat(caseStatus(caseId)).isEqualTo("AWAITING_DOCUMENTS");
+        var extra1 = submit(caseId, EvidenceType.ADDITIONAL_PROOF_1);
+        var extra2 = submit(caseId, EvidenceType.ADDITIONAL_PROOF_2);
 
         assertThat(caseStatus(caseId)).isEqualTo("DOCUMENT_REVIEW");
         evidences.review(analyst, caseId, death.id(), approved());
         evidences.review(analyst, caseId, identity.id(), approved());
+        evidences.review(analyst,caseId,extra1.id(),approved());
+        evidences.review(analyst,caseId,extra2.id(),approved());
         var reviewed = evidences.review(analyst, caseId, relationship.id(), approved());
 
         assertThat(caseStatus(caseId)).isEqualTo("AWAITING_CONFIRMATIONS");

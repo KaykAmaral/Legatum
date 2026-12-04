@@ -1,9 +1,12 @@
-name: Build deploy artifacts
+name: Validar publicação do Legatum
 
 on:
-  push:
-    branches:
-      - deploy
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,16 +19,19 @@ jobs:
   build:
     name: Gerar artefatos do commit promovido
     runs-on: ubuntu-latest
+    env:
+      REVISION: ${{ inputs.revision || github.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          ref: ${{ env.REVISION }}
 
-      - name: Confirmar correspondência com main
+      - name: Confirmar o commit promovido
         run: |
-          git fetch origin main
-          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+          git fetch origin deploy
+          test "$(git rev-parse origin/deploy)" = "$REVISION"
 
       - name: Configurar pnpm
         uses: pnpm/action-setup@v4
@@ -43,7 +49,7 @@ jobs:
         working-directory: frontend
         run: |
           pnpm install --frozen-lockfile
-          pnpm build
+          VERCEL_GIT_COMMIT_SHA="$REVISION" pnpm build
 
       - name: Configurar Java
         uses: actions/setup-java@v5
@@ -60,9 +66,23 @@ jobs:
       - name: Publicar artefatos do commit
         uses: actions/upload-artifact@v6
         with:
-          name: legatum-${{ github.sha }}
+          name: legatum-${{ env.REVISION }}
           if-no-files-found: error
           path: |
             frontend/dist
             backend/target/*.jar
             !backend/target/*.jar.original
+
+      - name: Confirmar a revisão pública na Vercel e no Render
+        timeout-minutes: 20
+        env:
+          SITE_URL: ${{ vars.LEGATUM_SITE_URL || 'https://legatum-ten.vercel.app' }}
+        run: |
+          for attempt in $(seq 1 45); do
+            front=$(curl -fsS --max-time 10 "$SITE_URL/release.json?sha=$REVISION" | jq -r .revision) || front=''
+            api=$(curl -fsS --max-time 10 "$SITE_URL/api/release?sha=$REVISION" | jq -r .revision) || api=''
+            if [ "$front" = "$REVISION" ] && [ "$api" = "$REVISION" ]; then exit 0; fi
+            sleep 12
+          done
+          echo "Frontend e API ainda não confirmaram o commit promovido."
+          exit 1

@@ -34,7 +34,7 @@ Cada item de `plan_beneficiaries` origina exatamente um `succession_case`. O pro
 - valor monetário destinado ao beneficiário;
 - estado e versão do processo.
 
-As parcelas usam `BigDecimal` e duas casas decimais. O resíduo de arredondamento é atribuído deterministicamente ao último processo, garantindo que a soma das parcelas corresponda exatamente ao patrimônio fotografado.
+As parcelas usam `BigDecimal` e duas casas decimais. Os centavos residuais são atribuídos pelas maiores frações, com desempate pelo identificador do beneficiário. A soma das parcelas corresponde ao patrimônio fotografado.
 
 ## Permissões
 
@@ -45,7 +45,7 @@ As parcelas usam `BigDecimal` e duas casas decimais. O resíduo de arredondament
 
 ## Estados
 
-Os processos começam em `AWAITING_DOCUMENTS`. O catálogo de estados impede saltos para etapas futuras e será utilizado pelas próximas issues conforme documentos, confirmações, contestações, revisão e operações forem implementados.
+Os processos começam em `AWAITING_DOCUMENTS`. O catálogo de estados impede saltos para etapas futuras e é aplicado pelas etapas de documentos, confirmações, contestações, revisão e operações.
 
 ## Linha do tempo
 
