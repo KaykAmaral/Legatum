@@ -1,0 +1,474 @@
+package com.legatum.demo;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.legatum.audit.AuditService;
+import com.legatum.auth.AuthenticatedUser;
+import com.legatum.auth.AuthorizationPolicy;
+import com.legatum.auth.UserRole;
+import com.legatum.succession.OperationEligibility;
+import com.legatum.succession.OperationAmounts;
+
+@Service
+public class DemoWorkflowService {
+    private final JdbcTemplate jdbc;
+    private final AuthorizationPolicy authorization;
+    private final AuditService audit;
+
+    DemoWorkflowService(JdbcTemplate jdbc, AuthorizationPolicy authorization, AuditService audit) {
+        this.jdbc = jdbc;
+        this.authorization = authorization;
+        this.audit = audit;
+    }
+
+    private record Family(String familyId, UUID portfolioId, int stage, String rule) {
+        List<String> required() {
+            return com.legatum.succession.EvidenceType.forJurisdiction(rule).stream().map(Enum::name).toList();
+        }
+    }
+
+    private Family family(AuthenticatedUser actor, String familyId, boolean lock) {
+        return jdbc.query("""
+                SELECT w.family_id,w.portfolio_id,w.stage,p.jurisdiction_code FROM demo_workflows w
+                JOIN portfolios p ON p.id=w.portfolio_id AND p.session_id=w.session_id
+                WHERE w.session_id=? AND w.family_id=? AND (? <> 'INVESTOR' OR p.investor_id=?)
+                """ + (lock ? " FOR UPDATE OF w" : ""), (rs,n) -> new Family(rs.getString(1),
+                    rs.getObject(2,UUID.class),rs.getInt(3),rs.getString(4)),
+                actor.sessionId(),familyId,actor.role().name(),actor.userId()).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    public record AllocationView(String name,String relationship,BigDecimal percentage,UUID id,String email,
+            int submitted,int approved,int rejected) {}
+
+    private List<AllocationView> allocations(AuthenticatedUser actor, Family family) {
+        return jdbc.query("""
+                SELECT u.full_name,pb.relationship,pb.percentage,u.id,u.email,
+                    count(d.id),count(d.id) FILTER (WHERE d.status='APPROVED'),count(d.id) FILTER (WHERE d.status='REJECTED')
+                FROM succession_plans sp JOIN plan_beneficiaries pb ON pb.plan_id=sp.id
+                JOIN users u ON u.id=pb.beneficiary_id
+                LEFT JOIN demo_documents d ON d.session_id=u.session_id AND d.family_id=? AND d.beneficiary_id=u.id
+                    AND d.type=ANY(string_to_array(?,','))
+                WHERE sp.portfolio_id=? AND sp.session_id=? AND sp.status='ACTIVE' AND (? <> 'BENEFICIARY' OR u.id=?)
+                GROUP BY u.id,pb.id ORDER BY pb.percentage DESC,u.full_name,u.id
+                """,(rs,n)->new AllocationView(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getObject(4,UUID.class),
+                    rs.getString(5),rs.getInt(6),rs.getInt(7),rs.getInt(8)),family.familyId(),String.join(",",family.required()),
+                    family.portfolioId(),actor.sessionId(),actor.role().name(),actor.userId());
+    }
+
+    private record Case(AuthenticatedUser actor, Family family, List<AllocationView> allocations, AllocationView person) {
+        UUID session() { return actor.sessionId(); }
+        UUID portfolio() { return family.portfolioId(); }
+        UUID id() { return person.id(); }
+    }
+
+    private Case select(AuthenticatedUser actor,String familyId, UUID personId, boolean lock) {
+        var family=family(actor,familyId,lock);
+        var people=allocations(actor,family);
+        var person=people.stream().filter(p -> personId==null || personId.equals(p.id())).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return new Case(actor,family,people,person);
+    }
+
+    public record Conditions(int confirmations,int requiredConfirmations,boolean alreadyConfirmed,
+            boolean requiresReview,boolean requiresFiscal,boolean fiscalApproved,boolean contestOpen,
+            OffsetDateTime deadline,boolean periodClosed,boolean eligible,boolean legacyRevalidation) {}
+    private record Progress(String analysis,String operationStatus,String operationType,
+            BigDecimal rate,OperationDetails operation,Conditions conditions) {}
+
+    private Progress progress(Case c) {
+        return jdbc.queryForObject("""
+                SELECT c.*, r.required_confirmations,r.requires_analyst_review,r.redemption_penalty,
+                    COALESCE((r.configuration->>'requiresFiscalOpinion')::boolean,false) AS needs_fiscal,
+                    c.contest_deadline <= GREATEST(NOW(),c.simulated_at) AS closed,
+                    (SELECT count(*) FROM demo_case_confirmations k WHERE (k.session_id,k.portfolio_id,k.beneficiary_id)=
+                        (c.session_id,c.portfolio_id,c.beneficiary_id)) AS confirmations,
+                    EXISTS(SELECT 1 FROM demo_case_confirmations k WHERE (k.session_id,k.portfolio_id,k.beneficiary_id)=
+                        (c.session_id,c.portfolio_id,c.beneficiary_id) AND k.confirmer_id=?) AS signed
+                FROM demo_beneficiary_cases c JOIN jurisdiction_rules r ON r.id=c.rule_id
+                WHERE c.session_id=? AND c.portfolio_id=? AND c.beneficiary_id=?
+                """,(rs,n)->{
+                    int received=rs.getInt("confirmations"),required=rs.getInt("required_confirmations");
+                    boolean review=rs.getBoolean("requires_analyst_review"),fiscal=rs.getBoolean("needs_fiscal"),
+                            fiscalApproved=rs.getBoolean("fiscal_approved"),open=rs.getBoolean("contest_open"),closed=rs.getBoolean("closed");
+                    var analysis=rs.getString("analysis_status");
+                    boolean eligible=OperationEligibility.satisfied(c.person.approved()==c.family.required().size(),
+                        received,required,closed,open,review,"APPROVED".equals(analysis),fiscal,fiscalApproved);
+                    var conditions=new Conditions(received,required,rs.getBoolean("signed"),review,fiscal,fiscalApproved,open,
+                        rs.getObject("contest_deadline",OffsetDateTime.class),closed,eligible,rs.getBoolean("legacy_revalidation"));
+                    var amount=rs.getBigDecimal("operation_amount");
+                    var operation=amount==null?null:new OperationDetails(amount,rs.getBigDecimal("operation_penalty_rate"),
+                        rs.getBigDecimal("operation_penalty_amount"),rs.getBigDecimal("operation_net_amount"),rs.getString("operation_destination"));
+                    return new Progress(analysis,rs.getString("operation_status"),rs.getString("operation_type"),
+                        rs.getBigDecimal("redemption_penalty"),operation,conditions);
+                },c.actor.userId(),c.session(),c.portfolio(),c.id());
+    }
+
+    @Transactional(readOnly=true)
+    public DemoState state(AuthenticatedUser actor,String familyId) { return state(actor,familyId,null); }
+    @Transactional(readOnly=true)
+    public DemoState state(AuthenticatedUser actor,String familyId,UUID person) { return view(select(actor,familyId,person,false)); }
+
+    private Map<UUID,BigDecimal> entitlements(UUID session, UUID portfolio, BigDecimal gross) {
+        var shares=jdbc.query("""
+                SELECT pb.beneficiary_id,pb.percentage FROM succession_plans sp
+                JOIN plan_beneficiaries pb ON pb.plan_id=sp.id AND pb.session_id=sp.session_id
+                WHERE sp.session_id=? AND sp.portfolio_id=? AND sp.status='ACTIVE'
+                """,(rs,n)->new OperationAmounts.Share(rs.getObject(1,UUID.class),rs.getBigDecimal(2)),session,portfolio);
+        return OperationAmounts.distribute(gross,shares);
+    }
+
+    private DemoState view(Case c) {
+        var progress=progress(c);
+        var conditions=progress.conditions();
+        var assets=jdbc.query("""
+                SELECT name,symbol,quantity,unit_price,ROUND(quantity*unit_price,2) FROM assets
+                WHERE session_id=? AND portfolio_id=? ORDER BY created_at,id
+                """,(rs,n)->new AssetView(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getBigDecimal(4),
+                rs.getBigDecimal(5)),c.session(),c.portfolio());
+        var gross=assets.stream().map(AssetView::marketValue).reduce(BigDecimal.ZERO,BigDecimal::add);
+        var debited=jdbc.queryForObject("""
+                SELECT COALESCE(SUM(operation_amount),0) FROM demo_beneficiary_cases
+                WHERE session_id=? AND portfolio_id=? AND operation_status='EXECUTED'
+                """,BigDecimal.class,c.session(),c.portfolio());
+        var available=entitlements(c.session(),c.portfolio(),gross).get(c.id());
+        boolean executed="EXECUTED".equals(progress.operationStatus());
+        if(executed && progress.operation()!=null) available=available.subtract(progress.operation().amount()).max(BigDecimal.ZERO);
+        var documents=jdbc.query("""
+                SELECT type,status,review_reason,created_at,reviewed_at FROM demo_documents
+                WHERE session_id=? AND family_id=? AND beneficiary_id=? AND type=ANY(string_to_array(?,',')) ORDER BY type
+                """,(rs,n)->new DocumentView(rs.getString(1),rs.getString(2),rs.getString(3),
+                rs.getObject(4,OffsetDateTime.class),rs.getObject(5,OffsetDateTime.class)),c.session(),c.family.familyId(),c.id(),String.join(",",c.family.required()));
+        var history=jdbc.query("""
+                SELECT u.full_name,u.role,h.action,h.occurred_at,u.email FROM demo_activity_history h JOIN users u ON u.id=h.actor_id
+                WHERE h.session_id=? AND h.family_id=? AND (? <> 'BENEFICIARY' OR h.beneficiary_id=? OR h.actor_id=?)
+                ORDER BY h.occurred_at DESC,h.id DESC
+                """,(rs,n)->new ActivityView(rs.getString(1),rs.getString(2),rs.getString(3),rs.getObject(4,OffsetDateTime.class),rs.getString(5)),
+                c.session(),c.family.familyId(),c.actor.role().name(),c.id(),c.actor.userId());
+        boolean confirmed=conditions.confirmations()>=conditions.requiredConfirmations();
+        var labels=List.of("Plano configurado","Documentos enviados","Evidências aprovadas","Confirmações independentes","Condições da jurisdição","Operação executada");
+        boolean[] completed={c.family.stage()>0,c.person.submitted()==c.family.required().size(),
+            c.person.approved()==c.family.required().size(),confirmed,conditions.eligible(),executed};
+        int stage=0;
+        while(stage<completed.length && (executed || completed[stage])) stage++;
+        var timeline=new java.util.ArrayList<TimelineView>();
+        for(int i=0;i<labels.size();i++) timeline.add(new TimelineView(i,labels.get(i),i<stage?"COMPLETED":i==stage?"CURRENT":"PENDING"));
+        return new DemoState(c.family.familyId(),c.portfolio(),gross.subtract(debited),assets,c.allocations,documents,Math.min(stage,5),
+                confirmed?"CONFIRMED":"PENDING",progress.analysis(),progress.operationStatus(),progress.operationType(),timeline,
+                progress.rate(),progress.operation(),available,history,c.family.required(),c.id(),conditions);
+    }
+
+    @Transactional
+    public DemoState addAsset(AuthenticatedUser actor, String familyId,
+            DemoWorkflowController.AssetRequest request) {
+        requireRole(actor, UserRole.INVESTOR);
+        var workflow = family(actor, familyId, true);
+        jdbc.update("""
+                INSERT INTO assets (id, session_id, portfolio_id, name, symbol, quantity, unit_price, currency)
+                SELECT ?, ?, ?, ?, ?, ?, ?, currency FROM portfolios WHERE id = ? AND session_id = ?
+                """, UUID.randomUUID(), actor.sessionId(), workflow.portfolioId(), request.name().trim(),
+                request.symbol().trim().toUpperCase(Locale.ROOT), request.quantity(), request.unitPrice(),
+                workflow.portfolioId(), actor.sessionId());
+        jdbc.update("UPDATE demo_workflows SET stage=GREATEST(stage,1) WHERE session_id=? AND family_id=?", actor.sessionId(), familyId);
+        recordActivity(actor, workflow, null, "Adicionou patrimônio");
+        return state(actor, workflow.familyId());
+    }
+
+    @Transactional
+    public DemoState updateAllocations(AuthenticatedUser actor, String familyId,
+            DemoWorkflowController.AllocationRequest request) {
+        requireRole(actor, UserRole.INVESTOR);
+        var workflow = family(actor, familyId, true);
+        var total = request.allocations().stream().map(DemoWorkflowController.AllocationItem::percentage)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (total.compareTo(new BigDecimal("100")) != 0) {
+            throw conflict("A distribuição deve somar exatamente 100%");
+        }
+        var investorId = jdbc.queryForObject(
+                "SELECT investor_id FROM portfolios WHERE id = ? AND session_id = ?", UUID.class,
+                workflow.portfolioId(), actor.sessionId());
+        var version = jdbc.queryForObject(
+                "SELECT COALESCE(MAX(version), 0) + 1 FROM succession_plans WHERE portfolio_id = ?",
+                Integer.class, workflow.portfolioId());
+        var existing = jdbc.query("""
+                SELECT u.id, u.full_name FROM succession_plans sp
+                JOIN plan_beneficiaries pb ON pb.plan_id = sp.id AND pb.session_id = sp.session_id
+                JOIN users u ON u.id = pb.beneficiary_id AND u.session_id = pb.session_id
+                WHERE sp.session_id = ? AND sp.portfolio_id = ? AND sp.status = 'ACTIVE'
+                """, (rs, n) -> java.util.Map.entry(rs.getString("full_name"), rs.getObject("id", UUID.class)),
+                actor.sessionId(), workflow.portfolioId());
+        if (request.allocations().stream().map(a -> a.name().trim().toLowerCase(Locale.ROOT)).distinct().count() != request.allocations().size())
+            throw conflict("Os nomes dos beneficiários devem ser diferentes");
+        jdbc.update("UPDATE succession_plans SET status = 'SUPERSEDED' WHERE portfolio_id = ? AND status = 'ACTIVE'",
+                workflow.portfolioId());
+        var planId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO succession_plans
+                    (id, session_id, portfolio_id, version, status, created_by, change_reason, effective_from)
+                VALUES (?, ?, ?, ?, 'ACTIVE', ?, 'Distribuição atualizada na demonstração', NOW())
+                """, planId, actor.sessionId(), workflow.portfolioId(), version, investorId);
+        for (var item : request.allocations()) {
+            var beneficiaryId = existing.stream().filter(e -> e.getKey().equals(item.name().trim())).map(java.util.Map.Entry::getValue).findFirst().orElse(null);
+            if (beneficiaryId == null) {
+                beneficiaryId = UUID.randomUUID();
+                jdbc.update("""
+                        INSERT INTO users (id, session_id, full_name, email, country_code, role, active, password_hash)
+                        SELECT ?, ?, ?, ?, country_code, 'BENEFICIARY', TRUE, password_hash FROM users WHERE session_id = ? AND id = ?
+                        """, beneficiaryId, actor.sessionId(), item.name().trim(), "demo-" + beneficiaryId + "@legatum.demo", actor.sessionId(), actor.userId());
+                if (workflow.familyId().startsWith("custom-"))
+                    jdbc.update("INSERT INTO demo_family_beneficiaries (session_id, family_id, beneficiary_id) VALUES (?, ?, ?)", actor.sessionId(), workflow.familyId(), beneficiaryId);
+            }
+            jdbc.update("UPDATE users SET active = TRUE WHERE session_id = ? AND id = ?", actor.sessionId(), beneficiaryId);
+            jdbc.update("""
+                    INSERT INTO plan_beneficiaries
+                        (id, session_id, plan_id, beneficiary_id, relationship, percentage)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, UUID.randomUUID(), actor.sessionId(), planId, beneficiaryId,
+                    item.relationship().trim(), item.percentage());
+        }
+        jdbc.update("UPDATE demo_workflows SET stage=GREATEST(stage,1) WHERE session_id=? AND family_id=?", actor.sessionId(), familyId);
+        var gross=jdbc.queryForObject("SELECT COALESCE(SUM(ROUND(quantity*unit_price,2)),0) FROM assets WHERE session_id=? AND portfolio_id=?",
+                BigDecimal.class,actor.sessionId(),workflow.portfolioId());
+        var portions=entitlements(actor.sessionId(),workflow.portfolioId(),gross);
+        var commitments=jdbc.query("""
+                SELECT beneficiary_id,operation_amount FROM demo_beneficiary_cases
+                WHERE session_id=? AND portfolio_id=? AND operation_amount IS NOT NULL
+                """,(rs,n)->Map.entry(rs.getObject(1,UUID.class),rs.getBigDecimal(2)),actor.sessionId(),workflow.portfolioId());
+        if (commitments.stream().anyMatch(entry -> entry.getValue().compareTo(portions.getOrDefault(entry.getKey(),BigDecimal.ZERO))>0)) throw conflict("A nova distribuição precisa cobrir os valores já solicitados ou executados");
+        recordActivity(actor, workflow, null, "Atualizou a distribuição do plano");
+        return state(actor, workflow.familyId());
+    }
+
+    @Transactional
+    public DemoState submitDocument(AuthenticatedUser actor,String familyId,String type) {
+        requireRole(actor,UserRole.BENEFICIARY);
+        var c=select(actor,familyId,actor.userId(),true);
+        if(c.family.stage()==0) throw conflict("O investidor precisa configurar o plano primeiro");
+        if(!c.family.required().contains(type)) throw conflict("Documento não exigido nesta jurisdição");
+        int changed=jdbc.update("""
+                INSERT INTO demo_documents (session_id,family_id,beneficiary_id,type,submitted_by) VALUES (?,?,?,?,?)
+                ON CONFLICT (session_id,family_id,beneficiary_id,type) DO UPDATE SET status='PENDING',submitted_by=EXCLUDED.submitted_by,
+                    reviewed_by=NULL,review_reason=NULL,reviewed_at=NULL,created_at=clock_timestamp()
+                WHERE demo_documents.status='REJECTED'
+                """,c.session(),familyId,c.id(),type,actor.userId());
+        if(changed>0) activity(c,"Enviou evidência: "+documentLabel(type));
+        return state(actor,familyId,c.id());
+    }
+
+    @Transactional
+    public DemoState review(AuthenticatedUser actor,String familyId,UUID person,Map<String,String> decisions,String reason) {
+        requireRole(actor,UserRole.ANALYST);
+        var c=select(actor,familyId,person,true);
+        var current=progress(c);
+        if(!"NOT_REQUESTED".equals(current.operationStatus()) && !current.conditions().legacyRevalidation()) throw conflict("A operação já foi solicitada");
+        if(reason==null || reason.isBlank()) throw conflict("Informe a justificativa da revisão");
+        if(!decisions.keySet().equals(java.util.Set.copyOf(c.family.required()))) throw conflict("Revise todos os documentos exigidos");
+        boolean changed=false;
+        for(String type:c.family.required()) {
+            String status=decision(decisions.get(type));
+            var old=jdbc.query("SELECT status FROM demo_documents WHERE session_id=? AND family_id=? AND beneficiary_id=? AND type=?",
+                (rs,n)->rs.getString(1),c.session(),familyId,c.id(),type).stream().findFirst().orElseThrow(()->conflict("Aguarde o envio de todos os documentos"));
+            jdbc.update("""
+                    UPDATE demo_documents SET status=?,review_reason=?,reviewed_by=?,reviewed_at=clock_timestamp()
+                    WHERE session_id=? AND family_id=? AND beneficiary_id=? AND type=?
+                    """,status,reason.trim(),actor.userId(),c.session(),familyId,c.id(),type);
+            if(!old.equals(status)){
+                changed=true;
+                activity(c,("APPROVED".equals(status)?"Aprovou evidência: ":"Rejeitou evidência: ")+documentLabel(type));
+            }
+        }
+        if(changed){
+            jdbc.update("DELETE FROM demo_case_confirmations WHERE session_id=? AND portfolio_id=? AND beneficiary_id=?",c.session(),c.portfolio(),c.id());
+            jdbc.update("""
+                    UPDATE demo_beneficiary_cases SET analysis_status='PENDING',fiscal_approved=FALSE,contest_deadline=NULL,simulated_at=NULL
+                    WHERE session_id=? AND portfolio_id=? AND beneficiary_id=?
+                    """,c.session(),c.portfolio(),c.id());
+        }
+        activity(c,"Enviou a revisão documental");
+        return state(actor,familyId,c.id());
+    }
+
+    @Transactional
+    public DemoState confirm(AuthenticatedUser actor,String familyId,UUID person) {
+        requireRole(actor,UserRole.CONFIRMER);
+        var c=select(actor,familyId,person,true);
+        if(c.person.approved()!=c.family.required().size()) throw conflict("Todas as evidências exigidas precisam estar aprovadas");
+        var conditions=progress(c).conditions();
+        if(conditions.alreadyConfirmed() || conditions.confirmations()>=conditions.requiredConfirmations()) throw conflict("Confirmação já registrada");
+        jdbc.update("INSERT INTO demo_case_confirmations (session_id,portfolio_id,beneficiary_id,confirmer_id) VALUES (?,?,?,?)",
+                c.session(),c.portfolio(),c.id(),actor.userId());
+        if(conditions.confirmations()+1==conditions.requiredConfirmations())
+            jdbc.update("""
+                    UPDATE demo_beneficiary_cases c SET contest_deadline=NOW()+r.contest_period_hours*INTERVAL '1 hour'
+                    FROM jurisdiction_rules r WHERE r.id=c.rule_id AND c.session_id=? AND c.portfolio_id=? AND c.beneficiary_id=?
+                    """,c.session(),c.portfolio(),c.id());
+        activity(c,"Registrou confirmação independente");
+        return state(actor,familyId,c.id());
+    }
+
+    @Transactional
+    public DemoState condition(AuthenticatedUser actor,String familyId,UUID person,String action,String reason) {
+        requireRole(actor,switch(action) {
+            case "contest","advance-clock" -> UserRole.BENEFICIARY;
+            case "resolve","fiscal","analysis" -> UserRole.ANALYST;
+            default -> throw conflict("Ação desconhecida");
+        });
+        var c=select(actor,familyId,person,true);
+        var progress=progress(c);
+        var rule=progress.conditions();
+        if(rule.confirmations()<rule.requiredConfirmations()) throw conflict("Aguarde as duas confirmações independentes");
+        if("EXECUTED".equals(progress.operationStatus())) throw conflict("O processo está concluído");
+        String assignment;
+        String label;
+        switch(action) {
+            case "contest" -> {
+                if(rule.periodClosed()||rule.contestOpen()) throw conflict("O prazo terminou ou já existe uma contestação aberta");
+                assignment="contest_open=TRUE"; label="Abriu contestação";
+            }
+            case "resolve" -> {
+                if(!rule.contestOpen()) throw conflict("Não há contestação aberta");
+                assignment="contest_open=FALSE"; label="Resolveu a contestação";
+            }
+            case "advance-clock" -> {
+                if(rule.periodClosed()) throw conflict("O prazo já terminou");
+                assignment="simulated_at=contest_deadline"; label="Avançou o relógio fictício até o fim do prazo";
+            }
+            case "fiscal" -> {
+                if(!rule.requiresFiscal()||rule.fiscalApproved()) throw conflict("Parecer fiscal indisponível");
+                assignment="fiscal_approved=TRUE"; label="Registrou parecer fiscal favorável";
+            }
+            case "analysis" -> {
+                if(!rule.requiresReview()||"APPROVED".equals(progress.analysis())||!rule.periodClosed()||rule.contestOpen()
+                        ||rule.requiresFiscal()&&!rule.fiscalApproved()) throw conflict("Confira as condições da jurisdição antes de concluir a análise");
+                assignment="analysis_status='APPROVED'"; label="Aprovou a análise";
+            }
+            default -> throw conflict("Ação desconhecida");
+        }
+        if(!"advance-clock".equals(action) && (reason==null || reason.isBlank())) throw conflict("Informe uma justificativa");
+        jdbc.update("UPDATE demo_beneficiary_cases SET "+assignment+" WHERE session_id=? AND portfolio_id=? AND beneficiary_id=?",c.session(),c.portfolio(),c.id());
+        activity(c,label,reason==null?Map.of():Map.of("justificativa",reason.trim()));
+        return state(actor,familyId,c.id());
+    }
+
+    @Transactional
+    public DemoState requestOperation(AuthenticatedUser actor,String familyId,DemoWorkflowController.OperationRequest request) {
+        requireRole(actor,UserRole.BENEFICIARY);
+        var c=select(actor,familyId,actor.userId(),true);
+        var current=view(c);
+        if(!current.conditions().eligible() || !"NOT_REQUESTED".equals(current.operationStatus()))
+            throw conflict("Conclua as condições desta jornada antes de solicitar uma operação");
+        var amount=request.amount();
+        if(amount==null || amount.signum()<=0 || amount.scale()>2 || amount.compareTo(current.beneficiaryAvailable())>0 || amount.compareTo(current.totalValue())>0)
+            throw conflict("Informe um valor positivo dentro da sua parcela");
+        boolean redemption="REDEMPTION".equals(request.type());
+        var destination=request.destination()==null?null:request.destination().trim();
+        if(redemption && destination!=null && !destination.isEmpty() || !redemption && (!"PORTABILITY".equals(request.type()) || destination==null || destination.isEmpty()))
+            throw conflict("Confira o tipo da operação e a instituição de destino");
+        var rate=redemption?current.redemptionRate():BigDecimal.ZERO;
+        var penalty=OperationAmounts.penalty(amount,rate);
+        jdbc.update("""
+                UPDATE demo_beneficiary_cases SET operation_status='REQUESTED',operation_type=?,operation_amount=?,
+                    operation_penalty_rate=?,operation_penalty_amount=?,operation_net_amount=?,operation_destination=?
+                WHERE session_id=? AND portfolio_id=? AND beneficiary_id=?
+                """,request.type(),amount,rate,penalty,amount.subtract(penalty),destination,c.session(),c.portfolio(),c.id());
+        activity(c,redemption?"Solicitou resgate":"Solicitou portabilidade",Map.of("valor",amount,"desconto",penalty));
+        return state(actor,familyId,c.id());
+    }
+
+    @Transactional
+    public DemoState operate(AuthenticatedUser actor,String familyId,UUID person,boolean execute) {
+        requireRole(actor,UserRole.OPERATOR);
+        var c=select(actor,familyId,person,true);
+        var state=view(c);
+        if(!(execute?"AUTHORIZED":"REQUESTED").equals(state.operationStatus()))
+            throw conflict("O estado da operação mudou. Atualize os processos");
+        if(!state.conditions().eligible() || state.operation()==null || state.operation().amount().compareTo(state.beneficiaryAvailable())>0 || state.operation().amount().compareTo(state.totalValue())>0)
+            throw conflict("As condições ou a parcela disponível mudaram");
+        jdbc.update("UPDATE demo_beneficiary_cases SET operation_status=?,legacy_revalidation=FALSE WHERE session_id=? AND portfolio_id=? AND beneficiary_id=?",
+                execute?"EXECUTED":"AUTHORIZED",c.session(),c.portfolio(),c.id());
+        activity(c,execute?"Executou a operação":"Autorizou a operação",Map.of("valor",state.operation().amount()));
+        return state(actor,familyId,c.id());
+    }
+
+    public record PendingOperation(String familyId,String familyName,UUID beneficiaryId,String beneficiaryName,
+            String currency,String operationStatus,String operationType,BigDecimal amount) {}
+    @Transactional(readOnly=true)
+    public List<PendingOperation> pending(AuthenticatedUser actor) {
+        requireRole(actor,UserRole.OPERATOR);
+        return jdbc.query("""
+                SELECT w.family_id,p.name,u.id,u.full_name,p.currency,c.operation_status,c.operation_type,c.operation_amount
+                FROM demo_beneficiary_cases c JOIN demo_workflows w ON w.portfolio_id=c.portfolio_id
+                JOIN portfolios p ON p.id=w.portfolio_id JOIN users u ON u.id=c.beneficiary_id
+                WHERE c.session_id=? AND c.operation_status IN ('REQUESTED','AUTHORIZED') ORDER BY p.name,u.full_name
+                """,(rs,n)->new PendingOperation(rs.getString(1),rs.getString(2),rs.getObject(3,UUID.class),rs.getString(4),
+                    rs.getString(5),rs.getString(6),rs.getString(7),rs.getBigDecimal(8)),actor.sessionId());
+    }
+
+    private void activity(Case c,String action) { activity(c,action,Map.of()); }
+    private void activity(Case c,String action,Map<String,?> details) { recordActivity(c.actor,c.family,c.id(),action,details); }
+    private void recordActivity(AuthenticatedUser actor,Family family,UUID beneficiary,String action) {
+        recordActivity(actor,family,beneficiary,action,Map.of());
+    }
+    private void recordActivity(AuthenticatedUser actor,Family family,UUID beneficiary,String action,Map<String,?> details) {
+        var id=UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO demo_activity_history (id,session_id,family_id,actor_id,beneficiary_id,action,occurred_at)
+                VALUES (?,?,?,?,?,?,clock_timestamp())
+                """,id,actor.sessionId(),family.familyId(),actor.userId(),beneficiary,action);
+        var data=new java.util.HashMap<String,Object>(details);
+        data.put("family",family.familyId());
+        data.put("activity",action);
+        if(beneficiary!=null) data.put("beneficiary",beneficiary.toString());
+        audit.record(actor,"DEMO_ACTIVITY","DEMO_WORKFLOW",id,null,null,null,null,data);
+    }
+
+    private void requireRole(AuthenticatedUser actor, UserRole role) {
+        authorization.requireSessionAndRole(actor, actor.sessionId(), role);
+    }
+
+    private String documentLabel(String type) {
+        return switch (type) {
+            case "DEATH_NOTIFICATION" -> "comunicação do evento";
+            case "IDENTITY_PROOF" -> "comprovação de identidade";
+            case "RELATIONSHIP_PROOF" -> "comprovação de vínculo";
+            case "ADDITIONAL_PROOF_1" -> "evidência adicional fictícia 1";
+            case "ADDITIONAL_PROOF_2" -> "evidência adicional fictícia 2";
+            default -> type;
+        };
+    }
+
+    private String decision(String value) {
+        var decision = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+        if (!List.of("APPROVED", "REJECTED").contains(decision)) throw conflict("Decisão inválida");
+        return decision;
+    }
+
+    private ResponseStatusException conflict(String message) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, message);
+    }
+
+    public record DemoState(String familyId, UUID portfolioId, BigDecimal totalValue, List<AssetView> assets,
+            List<AllocationView> allocations, List<DocumentView> documents, int stage,
+            String confirmationStatus, String analysisStatus, String operationStatus,
+            String operationType, List<TimelineView> timeline, BigDecimal redemptionRate, OperationDetails operation,
+            BigDecimal beneficiaryAvailable, List<ActivityView> history, List<String> requiredDocuments, UUID beneficiaryId, Conditions conditions) {}
+    public record ActivityView(String actorName, String actorRole, String action, OffsetDateTime occurredAt, String actorEmail) {}
+    public record OperationDetails(BigDecimal amount, BigDecimal penaltyRate, BigDecimal penaltyAmount,
+            BigDecimal netAmount, String destination) {}
+    public record AssetView(String name, String symbol, BigDecimal quantity, BigDecimal unitPrice,
+            BigDecimal marketValue) {}
+    public record DocumentView(String type, String status, String reason, OffsetDateTime submittedAt,
+            OffsetDateTime reviewedAt) {}
+    public record TimelineView(int step, String label, String status) {}
+}

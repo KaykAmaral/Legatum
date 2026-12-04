@@ -25,8 +25,8 @@ operação patrimonial.
 - Aplicação: [https://legatum-ten.vercel.app/](https://legatum-ten.vercel.app/)
 - Repositório: [https://github.com/KaykAmaral/Legatum](https://github.com/KaykAmaral/Legatum)
 
-Não é necessário cadastro. Na página inicial, selecione uma das duas famílias
-fictícias e depois um dos cinco perfis disponíveis. As credenciais
+Não é necessário cadastro. Na página inicial, selecione uma das três famílias
+fictícias ou crie outra e depois um dos cinco perfis disponíveis. As credenciais
 demonstrativas são inseridas automaticamente pela interface e permanecem
 intencionalmente públicas para a avaliação.
 
@@ -41,11 +41,11 @@ o [manual da demonstração](docs/demo-guide.md) antes de avaliar os fluxos.
 - processos por beneficiário e parcela, com linha do tempo e notificações;
 - evidências textuais fictícias e verificação independente;
 - confirmações distintas, segregação de funções e proteção contra duplicação;
-- regras jurisdicionais fictícias A e B, versionadas e determinísticas;
+- regras jurisdicionais fictícias A, B e C, versionadas e determinísticas;
 - contestação com bloqueio da operação afetada;
 - portabilidade e resgate simulados, com autorização e execução separadas;
 - trilha de auditoria encadeada por SHA-256 e relatório consolidado;
-- demonstração responsiva com duas famílias e cinco pontos de vista.
+- demonstração responsiva com três famílias iniciais, cadastro de famílias e cinco papéis.
 
 O encadeamento SHA-256 permite verificar continuidade e adulterações na trilha
 da sessão. Ele **não é blockchain**, não oferece consenso distribuído e não deve
@@ -61,7 +61,7 @@ ser apresentado como tal.
 | Entrega | GitHub Actions, Docker, Render, Vercel e Neon |
 
 O backend é um monólito modular organizado por funcionalidade. O PostgreSQL é a
-fonte de verdade e suas 17 entidades são criadas por migrations Flyway. O
+fonte de verdade e suas tabelas são criadas por migrations Flyway. O
 frontend consome a API por `/api`; em produção, a Vercel encaminha essas chamadas
 ao Render. A branch `main` passa pelo CI e o mesmo commit validado é promovido
 para `deploy`.
@@ -78,8 +78,9 @@ para o protótipo e não representam legislação real.
 | --- | ---: | --- | ---: | ---: | --- | ---: |
 | A | 1 | 01/01/2026 00:00 UTC | 2 | 48 horas | Não | 0% |
 | B | 1 | 01/01/2026 00:00 UTC | 2 | 72 horas | Obrigatória | 10% |
+| C | 1 | 01/01/2026 00:00 UTC | 2 | 96 horas | Obrigatória, com parecer fiscal | 5% |
 
-Ambas também exigem documentação aprovada, ausência de contestação aberta e
+No fluxo interativo, Brasil, França e Alemanha exigem respectivamente cinco, três e dois registros documentais por beneficiário. As três regras exigem documentação aprovada, ausência de contestação aberta e
 encerramento do prazo aplicável. Alterações futuras criam uma nova versão da
 regra e não mudam retroativamente processos existentes.
 
@@ -112,8 +113,7 @@ Não inclua credenciais reais no repositório. Consulte também os READMEs do
 
 - a interface permite navegar por visão geral, processos, evidências e
   histórico, mas não executa decisões ou operações patrimoniais reais;
-- ações críticas apresentam condições e detalhes sem simular uma mutação
-  bem-sucedida no backend;
+- o avaliador pode avançar o relógio fictício do processo para testar o encerramento do prazo de contestação;
 - evidências são somente textos fictícios; não existe upload nem validação de
   documentos reais;
 - não há integração com cartórios, instituições financeiras, identidade real,

@@ -1,7 +1,5 @@
 package com.legatum.succession;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -278,16 +276,10 @@ public class SuccessionService {
         var plan = snapshot.instructions();
         var allocations = plan.distribution();
         var cases = new ArrayList<SuccessionCaseView>();
-        var allocated = BigDecimal.ZERO.setScale(2);
-
-        for (var index = 0; index < allocations.size(); index++) {
-            var allocation = allocations.get(index);
-            var amount = index == allocations.size() - 1
-                    ? snapshot.totalValue().subtract(allocated)
-                    : snapshot.totalValue()
-                            .multiply(allocation.percentage())
-                            .divide(new BigDecimal("100"), 2, RoundingMode.HALF_EVEN);
-            allocated = allocated.add(amount);
+        var amounts=OperationAmounts.distribute(snapshot.totalValue(),allocations.stream()
+                .map(a -> new OperationAmounts.Share(a.beneficiaryId(),a.percentage())).toList());
+        for (var allocation:allocations) {
+            var amount=amounts.get(allocation.beneficiaryId());
 
             var caseId = UUID.randomUUID();
             repository.insertCase(
@@ -298,6 +290,7 @@ public class SuccessionService {
                     allocation.id(),
                     ruleId,
                     amount,
+                    EvidenceType.forJurisdiction(snapshot.jurisdictionCode()).size(),
                     json(allocation));
             notifications.insert(UUID.randomUUID(), sessionId, allocation.beneficiaryId(), caseId);
             var currentTime = OffsetDateTime.now(ZoneOffset.UTC);

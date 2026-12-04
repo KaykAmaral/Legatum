@@ -28,7 +28,9 @@ class JurisdictionRepository {
     private Optional<RuleEvaluationContext> queryContext(String suffix, UUID caseId, UUID sessionId) {
         return jdbc.query("""
                 SELECT cases.id, cases.status, cases.jurisdiction_rule_id,
-                       rule.code, rule.version, rule.required_confirmations,
+                       rule.code, rule.version, rule.required_confirmations, cases.required_document_count,
+                       COALESCE((rule.configuration->>'requiresFiscalOpinion')::boolean,false) AS needs_fiscal,
+                       cases.fiscal_approved_at IS NOT NULL AS fiscal_approved,
                        rule.requires_analyst_review, event.contest_deadline,
                        (SELECT COUNT(DISTINCT evidence.type) FROM evidences evidence
                         WHERE evidence.case_id = cases.id AND evidence.session_id = cases.session_id
@@ -61,10 +63,16 @@ class JurisdictionRepository {
                         result.getInt("required_confirmations"),
                         result.getBoolean("requires_analyst_review"),
                         result.getObject("contest_deadline", OffsetDateTime.class),
+                        result.getInt("required_document_count"),result.getBoolean("needs_fiscal"),result.getBoolean("fiscal_approved"),
                         result.getInt("approved_documents"),
                         result.getInt("confirmations"),
                         result.getInt("open_contestations"),
                         result.getString("evidence_context")), caseId, sessionId).stream().findFirst();
+    }
+
+    void recordFiscalApproval(UUID caseId,UUID sessionId,UUID analystId) {
+        jdbc.update("UPDATE succession_cases SET fiscal_approved_at=NOW(),fiscal_approved_by=? WHERE id=? AND session_id=?",
+                analystId,caseId,sessionId);
     }
 
     Optional<AnalystDecision> findReview(UUID caseId, UUID sessionId, String contextHash) {
@@ -107,6 +115,7 @@ class JurisdictionRepository {
             int requiredConfirmations,
             boolean requiresAnalystReview,
             OffsetDateTime contestDeadline,
+            int requiredDocuments, boolean requiresFiscal, boolean fiscalApproved,
             int approvedDocuments,
             int confirmations,
             int openContestations,

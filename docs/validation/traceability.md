@@ -9,12 +9,12 @@ evidência existente. Ela não amplia o escopo aprovado.
 | Alteração com histórico | Versões ACTIVE, SUPERSEDED e REVOKED | EP05 e teste de planos | Implementado na API |
 | Comunicação do evento | Evento, fotografia patrimonial, casos e notificações | `SuccessionServiceIntegrationTest` e EP06 | Implementado na API |
 | Verificação do beneficiário | Evidências textuais fictícias e decisão atribuída | EP07 e `architecture/document-verification.md` | Implementado na API |
-| Múltiplas jurisdições | Regras fictícias A e B versionadas | `JurisdictionServiceIntegrationTest` e EP09 | Implementado |
+| Múltiplas jurisdições | Regras A e B da API e jornada interativa A/B/C | `JurisdictionServiceIntegrationTest`, `DemoWorkflowIntegrationTest` e EP09 | Implementado |
 | Parecer justificado | Condições, impedimentos e versão da regra | EP09 e `architecture/jurisdiction-engine.md` | Implementado na API |
 | Portabilidade | Operação solicitada, autorizada e executada separadamente | `OperationServiceIntegrationTest` e EP11 | Implementado na API |
 | Resgate | Valor bruto, penalidade versionada e valor líquido | `OperationServiceIntegrationTest` e EP11 | Implementado na API |
 | Trilha de auditoria | Eventos encadeados por SHA-256 e verificação por sessão | `AuditServiceIntegrationTest` e EP12 | Implementado |
-| Duas famílias de países diferentes | Famílias Almeida e Moreau, regras A e B | `AuthenticationIntegrationTest` e EP13 | Demonstrável no navegador |
+| Três famílias de países diferentes | Famílias Almeida, Moreau e Schneider, regras A, B e C | EP13 e fluxo interativo da demo | Demonstrável no navegador |
 | Uso sem instalação e sem cadastro | Seleção pública de família e perfil | Demo Vercel e EP13 | Demonstrável no navegador |
 
 ## Cobertura complementar

@@ -144,7 +144,9 @@ public class ConfirmationService {
 
     private String currentEvidenceSetHash(UUID caseId, UUID sessionId) {
         var rows = confirmations.findApprovedEvidenceHashes(caseId, sessionId);
-        if (rows.size() != EvidenceType.values().length) {
+        var types = rows.stream().map(row -> EvidenceType.valueOf(row.type())).toList();
+        var required = succession.requiredEvidence(caseId,sessionId);
+        if (rows.size() != required.size() || !types.containsAll(required)) {
             throw new ConfirmationConflictException("O conjunto documental aprovado está incompleto");
         }
         var canonical = new StringBuilder();

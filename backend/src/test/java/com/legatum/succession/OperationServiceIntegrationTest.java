@@ -238,7 +238,7 @@ class OperationServiceIntegrationTest {
                      jurisdiction_rule_id, allocated_amount, allocation_snapshot, status)
                 VALUES (?, ?, ?, ?, ?, ?, 100.00, '{}'::jsonb, 'ELIGIBLE')
                 """, caseId, SESSION_ID, eventId, planId, allocationId, ruleId);
-        for (var type : EvidenceType.values()) {
+        for (var type : EvidenceType.forCount(3)) {
             jdbc.update("""
                     INSERT INTO evidences
                         (id, session_id, case_id, submitted_by, type, content,
@@ -296,6 +296,8 @@ class OperationServiceIntegrationTest {
             case DEATH_NOTIFICATION -> hash('a');
             case IDENTITY_PROOF -> hash('b');
             case RELATIONSHIP_PROOF -> hash('c');
+            case ADDITIONAL_PROOF_1 -> "d".repeat(64);
+            case ADDITIONAL_PROOF_2 -> "e".repeat(64);
         };
     }
 

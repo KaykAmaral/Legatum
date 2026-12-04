@@ -14,7 +14,8 @@ adormecer; nesse caso, aguarde o primeiro carregamento e tente novamente.
 3. Acesse cada perfil diretamente. A aplicação preenche as credenciais
    demonstrativas automaticamente.
 4. Use **Trocar perfil** para observar a mesma família por outro papel.
-5. Use **Sair** para encerrar a autenticação e retornar à página inicial.
+5. Em **Processos**, acompanhe a linha do tempo. Para enviar, revisar ou confirmar documentos, abra **Evidências**.
+6. Use **Sair** para encerrar a autenticação e retornar à página inicial.
 
 ## O que observar em cada perfil
 
@@ -25,6 +26,19 @@ adormecer; nesse caso, aguarde o primeiro carregamento e tente novamente.
 | Confirmador | Processo atribuído, evidências verificadas e confirmação pendente |
 | Analista | Revisão humana da regra B ou validação fiscal adicional da regra C |
 | Operador | Operação patrimonial elegível e separação entre autorização e execução |
+
+## Fluxo interativo recomendado
+
+1. Em **Investidor → Visão geral**, salve a distribuição ou acrescente um ativo. Uma família criada pelo avaliador já começa com o plano configurado. Em **Beneficiários**, consulte o estado documental de cada pessoa.
+2. Escolha um beneficiário. Em **Evidências**, envie os registros fictícios exigidos. Brasil exige cinco, França três e Alemanha dois.
+3. Em **Analista → Evidências**, selecione a mesma pessoa, marque as decisões e envie a justificativa. O beneficiário pode reenviar um item rejeitado.
+4. Em **Confirmador → Evidências**, selecione a pessoa e confirme. Troque para o segundo confirmador e registre a segunda confirmação.
+5. Em **Beneficiário → Evidências**, o prazo começa após a segunda confirmação. Para testá-lo, abra uma contestação ou use **Simular fim do prazo**. O analista resolve contestações em **Evidências**. Na França, ele também conclui a análise. Na Alemanha, registra primeiro o parecer fiscal.
+6. Com as condições satisfeitas, o beneficiário informa o valor desejado. A portabilidade exige instituição fictícia de destino. O resgate apresenta o desconto da jurisdição e o líquido estimado.
+7. Em **Operador → Processos**, autorize a solicitação e confirme sua execução. Confira o débito na visão geral, a última etapa concluída e o autor e a hora no histórico. Repita com outro beneficiário para acompanhar processos independentes.
+
+A linha do tempo é navegável e atualizada pelo estado persistido no backend da
+sessão. Etapas futuras permanecem bloqueadas até a conclusão das anteriores.
 
 A Família Almeida usa a regra fictícia A, sem revisão humana obrigatória, e
 apresenta três beneficiários. A Família Moreau usa a regra fictícia B, com
@@ -42,9 +56,10 @@ senha.
 ## Limites visíveis
 
 Os painéis permitem navegar entre **Visão geral**, **Processos**, **Evidências**
-e **Histórico**, trocar de perfil, trocar de família e sair. As ações críticas
-mostram condições e detalhes, mas não simulam aprovação ou execução de uma
-operação. Não há upload ou processamento de documentos reais.
+e **Histórico**, trocar de perfil, trocar de família e sair. Patrimônio,
+distribuições, documentos demonstrativos, confirmações, decisões e operações
+são persistidos apenas na sessão isolada da demonstração. Não há upload ou
+processamento de documentos reais.
 
 Todos os nomes, vínculos, valores, países, jurisdições, evidências, pareceres e
 operações exibidos são fictícios.

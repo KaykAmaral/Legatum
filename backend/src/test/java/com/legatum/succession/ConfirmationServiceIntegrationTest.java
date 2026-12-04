@@ -106,7 +106,7 @@ class ConfirmationServiceIntegrationTest {
                      jurisdiction_rule_id, allocated_amount, allocation_snapshot, status)
                 VALUES (?, ?, ?, ?, ?, ?, 100.00, '{}'::jsonb, 'AWAITING_CONFIRMATIONS')
                 """, caseId, SESSION_ID, eventId, planId, allocationId, ruleId);
-        for (var type : EvidenceType.values()) {
+        for (var type : EvidenceType.forCount(3)) {
             jdbc.update("""
                     INSERT INTO evidences
                         (id, session_id, case_id, submitted_by, type, content,
@@ -251,6 +251,8 @@ class ConfirmationServiceIntegrationTest {
             case DEATH_NOTIFICATION -> "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
             case IDENTITY_PROOF -> "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
             case RELATIONSHIP_PROOF -> "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+            case ADDITIONAL_PROOF_1 -> "d".repeat(64);
+            case ADDITIONAL_PROOF_2 -> "e".repeat(64);
         };
     }
 }

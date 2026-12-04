@@ -1,0 +1,147 @@
+package com.legatum.demo;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import com.legatum.auth.AuthenticatedUser;
+import com.legatum.auth.UserRole;
+
+@SpringBootTest
+@Transactional
+class DemoWorkflowIntegrationTest {
+    @Autowired DemoSessionService sessions;
+    @Autowired DemoWorkflowService workflows;
+    @Autowired CustomDemoFamilyService customFamilies;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired DemoSessionMaintenance maintenance;
+    @Autowired com.legatum.audit.AuditService audit;
+
+    private AuthenticatedUser actor(UUID session, String email, UserRole role) {
+        UUID id = jdbc.queryForObject("SELECT id FROM users WHERE session_id = ? AND email = ?", UUID.class, session, email);
+        return new AuthenticatedUser(id, session, email, email, "", role, true);
+    }
+
+    @Test void customFamilyUsesSelectedBeneficiaryAndSessionIsolation() {
+        var session = sessions.create().sessionId();
+        var investor = actor(session, "titular@legatum.demo", UserRole.INVESTOR);
+        var family = customFamilies.create(investor, new CustomDemoFamilyController.CreateFamily(
+                "Família Teste", "Investidor Teste", "Banco Fictício", "FR", new BigDecimal("1000.00"),
+                java.util.List.of(new CustomDemoFamilyController.Beneficiary("Pessoa A", "Filha", new BigDecimal("30")),
+                        new CustomDemoFamilyController.Beneficiary("Pessoa B", "Filho", new BigDecimal("70")))));
+        var first = actor(session, family.beneficiaries().get(0).email(), UserRole.BENEFICIARY);
+        var second = actor(session, family.beneficiaries().get(1).email(), UserRole.BENEFICIARY);
+        assertEquals(0, workflows.state(first, family.id()).beneficiaryAvailable().compareTo(family.beneficiaries().get(0).percentage().multiply(BigDecimal.TEN)));
+        assertEquals(0, workflows.state(second, family.id()).beneficiaryAvailable().compareTo(family.beneficiaries().get(1).percentage().multiply(BigDecimal.TEN)));
+        var otherSession = sessions.create().sessionId();
+        var outsider = actor(otherSession, "beneficiario@legatum.demo", UserRole.BENEFICIARY);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> workflows.state(outsider, family.id()));
+    }
+
+    @Test void jurisdictionCountsAndBeneficiaryEdits() {
+        var session = sessions.create().sessionId();
+        var investor = actor(session, "titular@legatum.demo", UserRole.INVESTOR);
+        assertEquals(5, workflows.state(investor, "almeida").requiredDocuments().size());
+        assertEquals(3, workflows.state(investor, "moreau").requiredDocuments().size());
+        assertEquals(2, workflows.state(investor, "schneider").requiredDocuments().size());
+        var result = workflows.updateAllocations(investor, "almeida", new DemoWorkflowController.AllocationRequest(java.util.List.of(
+                new DemoWorkflowController.AllocationItem("Miguel Almeida", "Filho", new BigDecimal("60")),
+                new DemoWorkflowController.AllocationItem("Novo Beneficiário", "Familiar", new BigDecimal("40")))));
+        assertEquals(2, result.allocations().size());
+        assertTrue(result.allocations().stream().anyMatch(a -> a.name().equals("Novo Beneficiário") && a.email() != null));
+        assertTrue(result.allocations().stream().noneMatch(a -> a.name().equals("Sofia Almeida")));
+    }
+
+    @Test void twoBeneficiariesHaveIndependentDocumentsAndOperations() {
+        var session=sessions.create().sessionId();
+        var owner=actor(session,"titular@legatum.demo",UserRole.INVESTOR);
+        var analyst=actor(session,"analista@legatum.demo",UserRole.ANALYST);
+        var operator=actor(session,"executor@legatum.demo",UserRole.OPERATOR);
+        var firstSigner=actor(session,"confirmador@legatum.demo",UserRole.CONFIRMER);
+        var secondSigner=actor(session,"confirmador2@legatum.demo",UserRole.CONFIRMER);
+        var miguel=actor(session,"beneficiario@legatum.demo",UserRole.BENEFICIARY);
+        var sofia=actor(session,"sofia@legatum.demo",UserRole.BENEFICIARY);
+        var family="almeida";
+        var asset=new DemoWorkflowController.AssetRequest("Teste","T",BigDecimal.ONE,BigDecimal.TEN);
+        workflows.addAsset(owner,family,asset);
+        assertEquals("CURRENT",workflows.addAsset(owner,family,asset).timeline().get(1).status());
+        for(var person:java.util.List.of(miguel,sofia)) {
+            var id=person.userId();
+            var decisions=new java.util.LinkedHashMap<String,String>();
+            for(var type:workflows.state(person,family).requiredDocuments()) {
+                workflows.submitDocument(person,family,type);
+                decisions.put(type,"APPROVED");
+            }
+            if(person==miguel) {
+                assertTrue(workflows.state(sofia,family).documents().isEmpty());
+                assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.state(sofia,family,id));
+                assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.state(miguel,"moreau"));
+            }
+            decisions.put("IDENTITY_PROOF","REJECTED");
+            workflows.review(analyst,family,id,decisions,"Correção");
+            assertEquals("PENDING",workflows.submitDocument(person,family,"IDENTITY_PROOF").documents().stream()
+                    .filter(d->d.type().equals("IDENTITY_PROOF")).findFirst().orElseThrow().status());
+            decisions.put("IDENTITY_PROOF","APPROVED");
+            workflows.review(analyst,family,id,decisions,"Verificado");
+            workflows.confirm(firstSigner,family,id);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.confirm(firstSigner,family,id));
+            workflows.confirm(secondSigner,family,id);
+            workflows.condition(person,family,id,"contest","Verificar o plano");
+            assertFalse(workflows.condition(person,family,id,"advance-clock",null).conditions().eligible());
+            assertTrue(workflows.condition(analyst,family,id,"resolve","Verificado").conditions().eligible());
+            var available=workflows.state(person,family).beneficiaryAvailable();
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.requestOperation(person,family,
+                    new DemoWorkflowController.OperationRequest("REDEMPTION",available.add(BigDecimal.ONE),null)));
+            workflows.requestOperation(person,family,new DemoWorkflowController.OperationRequest("REDEMPTION",BigDecimal.TEN,null));
+        }
+        assertEquals(2,workflows.pending(operator).size());
+        for(var person:java.util.List.of(miguel,sofia)) {
+            workflows.operate(operator,family,person.userId(),false);
+            var state=workflows.operate(operator,family,person.userId(),true);
+            assertTrue(state.timeline().stream().allMatch(s->s.status().equals("COMPLETED")));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.operate(operator,family,person.userId(),true));
+        }
+        var finalState=workflows.state(miguel,family);
+        assertEquals(0,new BigDecimal("100000").compareTo(finalState.totalValue()));
+        assertTrue(finalState.history().stream().anyMatch(e->"Executou a operação".equals(e.action()) && e.occurredAt()!=null));
+        assertTrue(workflows.pending(operator).isEmpty());
+        assertTrue(audit.verify(session).valid());
+    }
+
+    @Test void onlyExpiredDisposableVisitsAreRemoved() {
+        var expired=sessions.create().sessionId();
+        var active=sessions.create().sessionId();
+        jdbc.update("UPDATE demo_sessions SET created_at=NOW()-INTERVAL '2 days',expires_at=NOW()-INTERVAL '1 hour' WHERE id=?",expired);
+        maintenance.removeExpiredVisits();
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM demo_sessions WHERE id=?",Integer.class,expired));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM demo_sessions WHERE id=?",Integer.class,active));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM demo_sessions WHERE id=?",Integer.class,new UUID(0,1)));
+    }
+
+    @Test void germanRuleRequiresFiscalOpinionAndHumanApproval() {
+        var session=sessions.create().sessionId();
+        var family="schneider";
+        var person=actor(session,"anna@legatum.demo",UserRole.BENEFICIARY);
+        var analyst=actor(session,"analista@legatum.demo",UserRole.ANALYST);
+        workflows.addAsset(actor(session,"titular@legatum.demo",UserRole.INVESTOR),family,
+                new DemoWorkflowController.AssetRequest("Teste","T",BigDecimal.ONE,BigDecimal.ONE));
+        var decisions=new java.util.HashMap<String,String>();
+        for(var type:workflows.state(person,family).requiredDocuments()){
+            workflows.submitDocument(person,family,type); decisions.put(type,"APPROVED");
+        }
+        workflows.review(analyst,family,person.userId(),decisions,"Verificado");
+        for(var email:java.util.List.of("confirmador@legatum.demo","confirmador2@legatum.demo"))
+            workflows.confirm(actor(session,email,UserRole.CONFIRMER),family,person.userId());
+        assertFalse(workflows.condition(person,family,person.userId(),"advance-clock",null).conditions().eligible());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.condition(analyst,family,person.userId(),"analysis","Verificado"));
+        workflows.condition(analyst,family,person.userId(),"fiscal","Verificado");
+        assertTrue(workflows.condition(analyst,family,person.userId(),"analysis","Verificado").conditions().eligible());
+        var requested=workflows.requestOperation(person,family,new DemoWorkflowController.OperationRequest("PORTABILITY",BigDecimal.TEN,"Banco fictício"));
+        assertEquals(0,requested.operation().penaltyAmount().signum());
+    }
+}

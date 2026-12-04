@@ -39,18 +39,19 @@ banco no Neon.
 A suíte do backend valida autenticação, autorização por papel e sessão,
 distribuição de 100%, versionamento, isolamento entre visitantes, fotografia
 patrimonial, evidências, confirmações independentes e simultâneas, contestações,
-regras A/B, revisão humana, prazos, penalidade, revalidação, idempotência,
-execução única e integridade da auditoria. O frontend foi validado com lint e
-build. A demonstração publicada foi verificada quanto ao carregamento, criação
-da sessão, login demonstrativo, painel do investidor e logout.
+regras da jurisdição, revisão humana, prazos, penalidade, revalidação, idempotência,
+execução única e integridade da auditoria. O roteiro de validação local e as etapas por perfil estão no manual da demonstração. A publicação de cada revisão depende da promoção para a branch de deploy.
 
 ## Limitações
 
 É um MVP com dados e operações fictícios. Os painéis dos cinco perfis permitem
-navegar por visão geral, processos, evidências e histórico, mas ações críticas
-não simulam decisões ou execuções patrimoniais bem-sucedidas. Não há documentos
-reais, identidade civil, assinatura digital, pagamentos ou
-integração com cartórios, governos e instituições financeiras. As regras A e B
+navegar por visão geral, processos, evidências e histórico. A linha do tempo e
+as ações por perfil usam um estado persistido e isolado no backend: o investidor
+altera patrimônio e percentuais; o beneficiário envia registros demonstrativos
+e solicita operações; o confirmador confirma; o analista revisa e decide; e o
+operador autoriza e executa. Não há documentos reais, identidade civil,
+assinatura digital, pagamentos ou
+integração com cartórios, governos e instituições financeiras. As regras A, B e C
 não representam legislação. O encadeamento SHA-256 não é blockchain. Serviços
 gratuitos podem apresentar inicialização lenta ou indisponibilidade externa.
 

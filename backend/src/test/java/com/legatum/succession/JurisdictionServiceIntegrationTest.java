@@ -158,6 +158,17 @@ class JurisdictionServiceIntegrationTest {
                 .isInstanceOf(JurisdictionConflictException.class);
     }
 
+    @Test
+    void requiresFiscalOpinionForTheGermanReview() {
+        var caseId=createReadyCase(UUID.fromString("70000000-0000-0000-0000-000000000003"));
+        assign(caseId,ANALYST_ID);
+        assertThat(jurisdictions.evaluate(beneficiary,caseId).impediments()).contains("FISCAL_OPINION");
+        var approval=new SubmitAnalystReviewRequest(AnalystDecision.APPROVED,"Revisão fictícia");
+        assertThatThrownBy(()->jurisdictions.review(analyst,caseId,approval)).isInstanceOf(JurisdictionConflictException.class);
+        jurisdictions.fiscalOpinion(analyst,caseId,"Parecer fictício");
+        assertThat(jurisdictions.review(analyst,caseId,approval).result()).isEqualTo("ELIGIBLE");
+    }
+
     private UUID createReadyCase(UUID ruleId) {
         var portfolioId = UUID.randomUUID();
         var planId = UUID.randomUUID();
@@ -195,7 +206,7 @@ class JurisdictionServiceIntegrationTest {
                      jurisdiction_rule_id, allocated_amount, allocation_snapshot, status)
                 VALUES (?, ?, ?, ?, ?, ?, 100.00, '{}'::jsonb, 'CONTESTATION_PERIOD')
                 """, caseId, SESSION_ID, eventId, planId, allocationId, ruleId);
-        for (var type : EvidenceType.values()) {
+        for (var type : EvidenceType.forCount(3)) {
             jdbc.update("""
                     INSERT INTO evidences
                         (id, session_id, case_id, submitted_by, type, content,
@@ -241,6 +252,8 @@ class JurisdictionServiceIntegrationTest {
             case DEATH_NOTIFICATION -> "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
             case IDENTITY_PROOF -> "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
             case RELATIONSHIP_PROOF -> "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+            case ADDITIONAL_PROOF_1 -> "d".repeat(64);
+            case ADDITIONAL_PROOF_2 -> "e".repeat(64);
         };
     }
 }

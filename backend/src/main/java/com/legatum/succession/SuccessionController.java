@@ -127,6 +127,14 @@ class SuccessionController {
         return jurisdictions.evaluate(actor, caseId);
     }
 
+    record FiscalOpinionRequest(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=2000) String justification) {}
+
+    @PostMapping("/succession-cases/{caseId}/fiscal-opinion")
+    JurisdictionOpinionView fiscalOpinion(@AuthenticationPrincipal AuthenticatedUser actor,@PathVariable UUID caseId,
+            @Valid @RequestBody FiscalOpinionRequest request) {
+        return jurisdictions.fiscalOpinion(actor,caseId,request.justification());
+    }
+
     @PostMapping("/succession-cases/{caseId}/analyst-review")
     JurisdictionOpinionView reviewJurisdiction(
             @AuthenticationPrincipal AuthenticatedUser actor,

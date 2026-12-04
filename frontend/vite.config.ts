@@ -4,10 +4,15 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), {
+    name: 'release-revision',
+    generateBundle() {
+      this.emitFile({type:'asset',fileName:'release.json',source:JSON.stringify({revision:process.env.VERCEL_GIT_COMMIT_SHA ?? 'local'})})
+    },
+  }],
   server: {
     proxy: {
-      '/api': 'http://localhost:8080',
+      '/api': process.env.LEGATUM_API_URL ?? 'http://localhost:8080',
     },
   },
 })
