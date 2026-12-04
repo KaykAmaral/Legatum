@@ -39,7 +39,7 @@ test('acompanha o mesmo processo nos cinco perfis até o débito', async ({ page
 
   await profile(/^Analista/)
   await evidences()
-  for(const choice of await button('Aprovar').all()) await choice.click()
+  for(let i=0;i<5;i++){ await button('Aprovar').nth(i).click(); await expect(button('Aprovar').nth(i)).toHaveAttribute('aria-pressed','true') }
   await button('Enviar').click()
   await expect(page.getByText('Aprovada',{exact:true})).toHaveCount(5)
 
