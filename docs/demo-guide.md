@@ -29,7 +29,7 @@ adormecer; nesse caso, aguarde o primeiro carregamento e tente novamente.
 
 ## Fluxo interativo recomendado
 
-1. Em **Investidor → Visão geral**, salve a distribuição ou acrescente um ativo. Uma família criada pelo avaliador já começa com o plano configurado. Em **Beneficiários**, consulte o estado documental de cada pessoa.
+1. Em **Investidor → Visão geral**, abra Editar distribuição para ajustar percentuais ou Editar patrimônio para acrescentar um ativo. A janela fecha após salvamento confirmado e a confirmação aparece na página. Uma família criada pelo avaliador já começa com o plano configurado. Em **Beneficiários**, consulte o estado documental de cada pessoa.
 2. Escolha um beneficiário. Em **Evidências**, envie os registros fictícios exigidos. Brasil exige cinco, França três e Alemanha dois.
 3. Em **Analista → Evidências**, selecione a mesma pessoa, marque as decisões e envie a justificativa. O beneficiário pode reenviar um item rejeitado.
 4. Em **Confirmador → Evidências**, selecione a pessoa e confirme. Troque para o segundo confirmador e registre a segunda confirmação.
@@ -55,8 +55,9 @@ senha.
 
 ## Limites visíveis
 
-Os painéis permitem navegar entre **Visão geral**, **Processos**, **Evidências**
-e **Histórico**, trocar de perfil, trocar de família e sair. Patrimônio,
+As abas dependem do perfil. O investidor acessa Beneficiários e edita os dados na Visão geral. O operador acompanha solicitações em Processos. Os perfis envolvidos na verificação documental usam Evidências. Também é possível trocar de perfil, trocar de família e sair.
+
+Patrimônio,
 distribuições, documentos demonstrativos, confirmações, decisões e operações
 são persistidos apenas na sessão isolada da demonstração. Não há upload ou
 processamento de documentos reais.

@@ -17,7 +17,7 @@ A revisão da evidência altera exclusivamente `authenticityStatus`. Os campos
 posteriores do fluxo e não são inferidas pela aprovação documental.
 
 O processo muda de `AWAITING_DOCUMENTS` para `DOCUMENT_REVIEW` após receber um
-exemplar ativo de cada tipo. Somente depois da aprovação dos três documentos ele
+exemplar ativo de cada tipo. Somente depois da aprovação de todos os documentos exigidos ele
 avança para `AWAITING_CONFIRMATIONS`.
 
 ## Autorização e privacidade
@@ -39,3 +39,7 @@ resultado da revisão.
 - `POST /api/succession-cases/{caseId}/evidences`
 - `GET /api/succession-cases/{caseId}/evidences`
 - `POST /api/succession-cases/{caseId}/evidences/{evidenceId}/review`
+
+## Quantidade por jurisdição na demonstração
+
+Brasil exige cinco documentos por beneficiário, França três e Alemanha dois. A exigência é fixada na abertura do processo. Processos anteriores à migração V18 conservam os três documentos originais. O analista marca decisões por item e envia o conjunto com justificativa. O beneficiário pode reenviar um item rejeitado. O envio cria apenas registros textuais fictícios.

@@ -7,6 +7,7 @@ ser interpretados como funcionalidades implementadas ou compromissos jurídicos.
 
 - Há um painel próprio para cada um dos cinco perfis e navegação entre visão
   geral, processos, evidências e histórico.
+- O editor patrimonial do investidor acrescenta ativos e não oferece saque direto. O beneficiário solicita resgate da própria parcela após cumprir as condições da jornada.
 - A demonstração permite alterar patrimônio e distribuições e avançar documentos,
   confirmações, análises e operações em uma sessão isolada. Esses registros são
   fictícios e não representam transações financeiras reais.

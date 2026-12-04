@@ -8,7 +8,8 @@ regras vigora desde `2026-01-01T00:00:00Z`:
 - A: duas confirmações, 48 horas de contestação, sem revisão humana e 0% de
   penalidade de resgate;
 - B: duas confirmações, 72 horas de contestação, revisão humana obrigatória e
-  10% de penalidade de resgate.
+  10% de penalidade de resgate;
+- C: duas confirmações, 96 horas de contestação, revisão humana e parecer fiscal, com 5% de penalidade de resgate.
 
 Esses valores não representam legislação real. Cada alteração futura deverá
 criar uma nova versão; eventos e processos preservam o identificador da versão
@@ -22,7 +23,7 @@ mesmo resultado.
 
 As condições avaliadas são:
 
-- três tipos documentais aprovados;
+- os tipos documentais exigidos para a jurisdição;
 - quantidade de confirmações distintas exigida pela versão da regra;
 - encerramento do prazo de contestação;
 - ausência de contestação aberta no evento ou processo;
@@ -46,3 +47,5 @@ Uma aprovação leva o processo a `ELIGIBLE`; uma rejeição explícita leva a
 
 - `POST /api/succession-cases/{caseId}/jurisdiction-opinion`
 - `POST /api/succession-cases/{caseId}/analyst-review`
+
+- `POST /api/succession-cases/{caseId}/fiscal-opinion`

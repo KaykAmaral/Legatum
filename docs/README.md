@@ -41,6 +41,6 @@ evidências e decisões necessárias para avaliação e manutenção.
 - `issues/`: escopo e critérios de aceite das EP01–EP16.
 - `validation/`: resultados e evidências registradas por etapa.
 
-Documentos de planejamento não substituem evidências. Quando houver diferença,
+As descrições das EP01–EP16 preservam o histórico do planejamento e da validação. Documentos de planejamento não substituem evidências. Quando houver diferença,
 o código, os testes executados e os documentos de validação representam o
 estado implementado.

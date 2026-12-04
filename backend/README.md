@@ -22,7 +22,7 @@ Exporte `DB_URL`, `DB_USER` e `DB_PASSWORD` no ambiente antes de iniciar o backe
 ./mvnw verify
 ```
 
-As migrations Flyway implementam as 17 entidades do MER aprovado. O Hibernate
+As migrations Flyway implementam as entidades do MER aprovado e as tabelas adicionais da demonstração interativa. O Hibernate
 está configurado apenas para validar o schema criado pelo Flyway.
 
 ## Demonstração interativa

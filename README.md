@@ -43,7 +43,7 @@ o [manual da demonstração](docs/demo-guide.md) antes de avaliar os fluxos.
 - confirmações distintas, segregação de funções e proteção contra duplicação;
 - regras jurisdicionais fictícias A, B e C, versionadas e determinísticas;
 - contestação com bloqueio da operação afetada;
-- portabilidade e resgate simulados, com autorização e execução separadas;
+- portabilidade e resgate simulados por beneficiário, com autorização e execução separadas;
 - trilha de auditoria encadeada por SHA-256 e relatório consolidado;
 - demonstração responsiva com três famílias iniciais, cadastro de famílias e cinco papéis.
 
@@ -89,8 +89,9 @@ regra e não mudam retroativamente processos existentes.
 1. Abra a [demonstração pública](https://legatum-ten.vercel.app/).
 2. Clique em **Acessar** e escolha uma família fictícia.
 3. Entre em cada perfil para comparar as informações e responsabilidades.
-4. Confirme que **Trocar perfil** preserva a família selecionada.
-5. Confirme que **Sair** encerra a sessão autenticada e volta à página inicial.
+4. No perfil do investidor, use os editores separados de patrimônio e distribuição. O editor de patrimônio acrescenta ativos; o resgate da parcela é solicitado pelo beneficiário após as condições do processo.
+5. Confirme que **Trocar perfil** preserva a família selecionada.
+6. Confirme que **Sair** encerra a sessão autenticada e volta à página inicial.
 
 Os testes automatizados e a rastreabilidade do desafio estão descritos em
 [testes e validação](docs/validation/EP14.md) e na

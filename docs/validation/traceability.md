@@ -25,6 +25,7 @@ evidência existente. Ela não amplia o escopo aprovado.
   `ConfirmationServiceIntegrationTest` e `OperationServiceIntegrationTest`.
 - Contestações e bloqueios: `ContestationServiceIntegrationTest`.
 - Integridade e relatório: `AuditServiceIntegrationTest`.
+- Navegação completa no navegador: `pnpm test:e2e`.
 - Compilação e análise do frontend: `pnpm run build` e `pnpm run lint`.
 
 Consulte [EP14](EP14.md) para a matriz RN01–RN26 e os resultados registrados.

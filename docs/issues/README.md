@@ -1,6 +1,6 @@
 # Backlog do Legatum
 
-16 issues preparadas localmente, ainda não publicadas. Títulos baseados nos épicos recuperados; tarefas, critérios e dependências detalham os requisitos e são propostas de planejamento.
+Este diretório preserva o planejamento das EP01–EP16. Os critérios e dependências registram o escopo de cada etapa. Consulte o código e a pasta de validação para verificar a implementação atual.
 
 | ID | Issue | Prioridade | Dependências |
 | --- | --- | --- | --- |
