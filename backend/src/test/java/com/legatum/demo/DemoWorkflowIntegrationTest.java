@@ -77,6 +77,36 @@ class DemoWorkflowIntegrationTest {
         assertTrue(result.allocations().stream().noneMatch(a -> a.name().equals("Sofia Almeida")));
     }
 
+    @Test void eventNoticeContactAndHumanHoldArePersistedAndAuthorized() {
+        var session=sessions.create().sessionId();
+        var family="almeida";
+        var investor=actor(session,"titular@legatum.demo",UserRole.INVESTOR);
+        var analyst=actor(session,"analista@legatum.demo",UserRole.ANALYST);
+        var miguel=actor(session,"beneficiario@legatum.demo",UserRole.BENEFICIARY);
+        var sofia=actor(session,"sofia@legatum.demo",UserRole.BENEFICIARY);
+        assertNull(workflows.state(miguel,family).event().notifiedAt());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.submitDocument(miguel,family,"IDENTITY_PROOF"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.reportEvent(investor,family));
+        workflows.reportEvent(analyst,family);
+        assertEquals("COMPLETED",workflows.state(miguel,family).timeline().getFirst().status());
+        assertNotNull(workflows.state(sofia,family).event().notifiedAt());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.reportEvent(analyst,family));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->workflows.acknowledgeEvent(investor,family,"APP"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.acknowledgeEvent(miguel,family,"OTHER"));
+        workflows.acknowledgeEvent(miguel,family,"ADVISOR");
+        assertEquals("ADVISOR",workflows.state(miguel,family).event().contactChannel());
+        assertNull(workflows.state(sofia,family).event().acknowledgedAt());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.decideReceipt(analyst,family,sofia.userId(),true,"Impedimento fictício"));
+        workflows.decideReceipt(analyst,family,miguel.userId(),true,"Impedimento fictício");
+        assertEquals("BLOCKED",workflows.state(miguel,family).event().receiptStatus());
+        assertFalse(workflows.state(miguel,family).conditions().eligible());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->workflows.decideReceipt(investor,family,miguel.userId(),false,"Teste"));
+        workflows.decideReceipt(analyst,family,miguel.userId(),false,"Impedimento esclarecido");
+        assertEquals("CLEAR",workflows.state(miguel,family).event().receiptStatus());
+        assertTrue(workflows.state(miguel,family).history().stream().anyMatch(h->h.action().contains("ciência")&&h.occurredAt()!=null));
+        assertTrue(audit.verify(session).valid());
+    }
+
     @Test void twoBeneficiariesHaveIndependentDocumentsAndOperations() {
         var session=sessions.create().sessionId();
         var owner=actor(session,"titular@legatum.demo",UserRole.INVESTOR);
@@ -92,8 +122,10 @@ class DemoWorkflowIntegrationTest {
         var asset=new DemoWorkflowController.AssetRequest("Teste","T",BigDecimal.ONE,BigDecimal.TEN);
         workflows.addAsset(owner,family,asset);
         assertEquals("CURRENT",workflows.addAsset(owner,family,asset).timeline().get(1).status());
+        workflows.reportEvent(analyst,family);
         for(var person:java.util.List.of(miguel,sofia)) {
             var id=person.userId();
+            workflows.acknowledgeEvent(person,family,"APP");
             var decisions=new java.util.LinkedHashMap<String,String>();
             for(var type:workflows.state(person,family).requiredDocuments()) {
                 workflows.submitDocument(person,family,type);
@@ -117,6 +149,13 @@ class DemoWorkflowIntegrationTest {
             workflows.condition(person,family,id,"contest","Verificar o plano");
             assertFalse(workflows.condition(person,family,id,"advance-clock",null).conditions().eligible());
             assertTrue(workflows.condition(analyst,family,id,"resolve","Verificado").conditions().eligible());
+            if(person==miguel) {
+                workflows.decideReceipt(analyst,family,id,true,"Impedimento fictício em análise");
+                assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.requestOperation(person,family,
+                        new DemoWorkflowController.OperationRequest("REDEMPTION",BigDecimal.TEN,null)));
+                assertFalse(workflows.state(person,family).conditions().eligible());
+                workflows.decideReceipt(analyst,family,id,false,"Impedimento esclarecido");
+            }
             var available=workflows.state(person,family).beneficiaryAvailable();
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.requestOperation(person,family,
                     new DemoWorkflowController.OperationRequest("REDEMPTION",available.add(BigDecimal.ONE),null)));
@@ -153,6 +192,8 @@ class DemoWorkflowIntegrationTest {
         var analyst=actor(session,"analista@legatum.demo",UserRole.ANALYST);
         workflows.addAsset(actor(session,"titular@legatum.demo",UserRole.INVESTOR),family,
                 new DemoWorkflowController.AssetRequest("Teste","T",BigDecimal.ONE,BigDecimal.ONE));
+        workflows.reportEvent(analyst,family);
+        workflows.acknowledgeEvent(person,family,"PHONE");
         var decisions=new java.util.HashMap<String,String>();
         for(var type:workflows.state(person,family).requiredDocuments()){
             workflows.submitDocument(person,family,type); decisions.put(type,"APPROVED");

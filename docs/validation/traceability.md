@@ -7,7 +7,7 @@ evidência existente. Ela não amplia o escopo aprovado.
 | --- | --- | --- | --- |
 | Cadastro de beneficiários | Planos e alocações versionados | `SuccessionPlanServiceIntegrationTest` e `architecture/beneficiary-versioning.md` | Implementado na API |
 | Alteração com histórico | Versões ACTIVE, SUPERSEDED e REVOKED | EP05 e teste de planos | Implementado na API |
-| Comunicação do evento | Evento, fotografia patrimonial, casos e notificações | `SuccessionServiceIntegrationTest` e EP06 | Implementado na API |
+| Comunicação do evento | Evento, fotografia patrimonial, casos e notificações; aviso interno, ciência e contato na demonstração | `SuccessionServiceIntegrationTest`, `DemoWorkflowIntegrationTest` e EP06 | Implementado na API e na demonstração |
 | Verificação do beneficiário | Evidências textuais fictícias e decisão atribuída | EP07 e `architecture/document-verification.md` | Implementado na API |
 | Múltiplas jurisdições | Regras A e B da API e jornada interativa A/B/C | `JurisdictionServiceIntegrationTest`, `DemoWorkflowIntegrationTest` e EP09 | Implementado |
 | Parecer justificado | Condições, impedimentos e versão da regra | EP09 e `architecture/jurisdiction-engine.md` | Implementado na API |

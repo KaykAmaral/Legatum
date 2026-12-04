@@ -22,7 +22,7 @@ export default defineConfig({
       timeout: 180_000,
     },
     {
-      command: 'pnpm exec vite --port 15173 --host 127.0.0.1 --strictPort',
+      command: 'pnpm exec vite --port 15173 --host 127.0.0.1 --strictPort --bypass-lock',
       url: 'http://127.0.0.1:15173',
       env: { LEGATUM_API_URL: 'http://127.0.0.1:18087' },
     },

@@ -51,3 +51,10 @@
 .wizardBeneficiaryFields{grid-template-columns:1.3fr 1fr .8fr 1fr .7fr}@media(max-width:700px){.wizardBeneficiaryFields{grid-template-columns:1fr 1fr}.wizardBeneficiaryFields label:first-child{grid-column:1/-1}}@media(max-width:480px){.wizardBeneficiaryFields{grid-template-columns:1fr}.wizardBeneficiaryFields label:first-child{grid-column:auto}}
 
 .ruleSummary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}.ruleSummary span{padding:13px;border:1px solid var(--line);border-radius:9px;background:#faf8f2;color:var(--m);font-size:11px}.ruleSummary b{display:block;margin-bottom:4px;color:var(--t);font-size:16px}@media(max-width:700px){.ruleSummary{grid-template-columns:1fr 1fr}}
+.eventPanel { border-left: 4px solid #c5a46a; }
+.eventPanel .eventAction { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #e7e3da; }
+.eventPanel .eventAction p { width: 100%; margin: 0; }
+.eventPanel .eventAction label { flex: 1 1 16rem; display: grid; gap: .45rem; color: #5f7178; }
+.eventPanel .eventAction select, .eventPanel .eventAction textarea { width: 100%; min-height: 3rem; padding: .75rem; border: 1px solid #cdd4d2; border-radius: .6rem; background: white; color: #112c36; }
+.eventPanel .eventAction textarea { min-height: 5rem; }
+.eventHighlight { background: #f9f6ed; border-left: 4px solid #c5a46a; }

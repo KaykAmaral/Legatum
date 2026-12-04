@@ -129,6 +129,71 @@ public class DemoWorkflowService {
     @Transactional(readOnly=true)
     public DemoState state(AuthenticatedUser actor,String familyId,UUID person) { return view(select(actor,familyId,person,false)); }
 
+    @Transactional
+    public DemoState reportEvent(AuthenticatedUser actor,String familyId) {
+        if(actor.role()!=UserRole.ANALYST && actor.role()!=UserRole.BENEFICIARY)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        var f=family(actor,familyId,true);
+        if(actor.role()==UserRole.BENEFICIARY) select(actor,familyId,actor.userId(),false);
+        int changed=jdbc.update("""
+                UPDATE demo_workflows SET event_reported_at=clock_timestamp(),event_reported_by=?,stage=GREATEST(stage,1)
+                WHERE session_id=? AND family_id=? AND event_reported_at IS NULL
+                """,actor.userId(),actor.sessionId(),familyId);
+        if(changed==0) throw conflict("O evento já foi comunicado nesta jornada");
+        jdbc.update("""
+                UPDATE demo_beneficiary_cases SET notified_at=clock_timestamp()
+                WHERE session_id=? AND portfolio_id=? AND notified_at IS NULL
+                """,actor.sessionId(),f.portfolioId());
+        var people=jdbc.query("SELECT beneficiary_id FROM demo_beneficiary_cases WHERE session_id=? AND portfolio_id=?",
+                (rs,n)->rs.getObject(1,UUID.class),actor.sessionId(),f.portfolioId());
+        for(var person:people) recordActivity(actor,f,person,"Comunicou o evento e enviou aviso interno");
+        return state(actor,familyId,actor.role()==UserRole.BENEFICIARY?actor.userId():null);
+    }
+
+    @Transactional
+    public DemoState acknowledgeEvent(AuthenticatedUser actor,String familyId,String channel) {
+        requireRole(actor,UserRole.BENEFICIARY);
+        if(!List.of("APP","PHONE","EMAIL","ADVISOR").contains(channel)) throw conflict("Selecione um canal de contato válido");
+        var c=select(actor,familyId,actor.userId(),true);
+        int changed=jdbc.update("""
+                UPDATE demo_beneficiary_cases SET acknowledged_at=clock_timestamp(),contact_channel=?
+                WHERE session_id=? AND portfolio_id=? AND beneficiary_id=? AND notified_at IS NOT NULL AND acknowledged_at IS NULL
+                """,channel,c.session(),c.portfolio(),c.id());
+        if(changed==0) throw conflict("Aguarde o aviso interno ou consulte uma ciência já registrada");
+        activity(c,"Registrou ciência do aviso e contato por "+contactLabel(channel));
+        return state(actor,familyId,c.id());
+    }
+
+    @Transactional
+    public DemoState decideReceipt(AuthenticatedUser actor,String familyId,UUID person,boolean blocked,String reason) {
+        requireRole(actor,UserRole.ANALYST);
+        if(reason==null || reason.isBlank() || reason.length()>500) throw conflict("Informe uma justificativa de até 500 caracteres");
+        var c=select(actor,familyId,person,true);
+        if(!acknowledged(c)) throw conflict("Aguarde a ciência do beneficiário antes de decidir");
+        if(!"NOT_REQUESTED".equals(progress(c).operationStatus())) throw conflict("Já existe uma operação solicitada");
+        String status=blocked?"BLOCKED":"CLEAR";
+        int changed=jdbc.update("""
+                UPDATE demo_beneficiary_cases SET receipt_status=?,receipt_reason=?
+                WHERE session_id=? AND portfolio_id=? AND beneficiary_id=? AND receipt_status<>?
+                """,status,reason.trim(),c.session(),c.portfolio(),c.id(),status);
+        if(changed==0) throw conflict("Essa decisão já está registrada");
+        activity(c,blocked?"Registrou impedimento de recebimento direto":"Liberou recebimento direto após análise",
+                Map.of("justificativa",reason.trim()));
+        return state(actor,familyId,c.id());
+    }
+
+    private boolean acknowledged(Case c) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT notified_at IS NOT NULL AND acknowledged_at IS NOT NULL
+                FROM demo_beneficiary_cases WHERE session_id=? AND portfolio_id=? AND beneficiary_id=?
+                """,Boolean.class,c.session(),c.portfolio(),c.id()));
+    }
+
+    private String contactLabel(String channel) {
+        return switch(channel) { case "APP" -> "aplicativo"; case "PHONE" -> "telefone";
+            case "EMAIL" -> "e-mail"; default -> "assessor"; };
+    }
+
     private Map<UUID,BigDecimal> entitlements(UUID session, UUID portfolio, BigDecimal gross) {
         var shares=jdbc.query("""
                 SELECT pb.beneficiary_id,pb.percentage FROM succession_plans sp
@@ -141,6 +206,18 @@ public class DemoWorkflowService {
     private DemoState view(Case c) {
         var progress=progress(c);
         var conditions=progress.conditions();
+        var event=jdbc.queryForObject("""
+                SELECT w.event_reported_at,b.notified_at,b.acknowledged_at,b.contact_channel,b.receipt_status,b.receipt_reason
+                FROM demo_workflows w JOIN demo_beneficiary_cases b ON b.session_id=w.session_id AND b.portfolio_id=w.portfolio_id
+                WHERE w.session_id=? AND w.family_id=? AND b.beneficiary_id=?
+                """,(rs,n)->new EventView(rs.getObject(1,OffsetDateTime.class),rs.getObject(2,OffsetDateTime.class),
+                    rs.getObject(3,OffsetDateTime.class),rs.getString(4),rs.getString(5),rs.getString(6)),
+                c.session(),c.family.familyId(),c.id());
+        conditions=new Conditions(conditions.confirmations(),conditions.requiredConfirmations(),conditions.alreadyConfirmed(),
+                conditions.requiresReview(),conditions.requiresFiscal(),conditions.fiscalApproved(),conditions.contestOpen(),
+                conditions.deadline(),conditions.periodClosed(),conditions.eligible() && event.acknowledgedAt()!=null
+                && "CLEAR".equals(event.receiptStatus()),conditions.legacyRevalidation(),conditions.adult(),
+                conditions.structureCountry(),conditions.beneficiaryCountry(),conditions.majorityAge(),conditions.contestHours());
         var assets=jdbc.query("""
                 SELECT name,symbol,quantity,unit_price,ROUND(quantity*unit_price,2) FROM assets
                 WHERE session_id=? AND portfolio_id=? ORDER BY created_at,id
@@ -175,7 +252,7 @@ public class DemoWorkflowService {
         for(int i=0;i<labels.size();i++) timeline.add(new TimelineView(i,labels.get(i),i<stage?"COMPLETED":i==stage?"CURRENT":"PENDING"));
         return new DemoState(c.family.familyId(),c.portfolio(),gross.subtract(debited),assets,c.allocations,documents,Math.min(stage,5),
                 confirmed?"CONFIRMED":"PENDING",progress.analysis(),progress.operationStatus(),progress.operationType(),timeline,
-                progress.rate(),progress.operation(),available,history,c.required(),c.id(),conditions);
+                progress.rate(),progress.operation(),available,history,c.required(),c.id(),conditions,event);
     }
 
     @Transactional
@@ -248,6 +325,11 @@ public class DemoWorkflowService {
                     """, UUID.randomUUID(), actor.sessionId(), planId, beneficiaryId,
                     item.relationship().trim(), item.percentage());
         }
+        jdbc.update("""
+                UPDATE demo_beneficiary_cases c SET notified_at=w.event_reported_at
+                FROM demo_workflows w WHERE w.session_id=c.session_id AND w.portfolio_id=c.portfolio_id
+                AND w.session_id=? AND w.family_id=? AND w.event_reported_at IS NOT NULL AND c.notified_at IS NULL
+                """,actor.sessionId(),familyId);
         jdbc.update("UPDATE demo_workflows SET stage=GREATEST(stage,1) WHERE session_id=? AND family_id=?", actor.sessionId(), familyId);
         var gross=jdbc.queryForObject("SELECT COALESCE(SUM(ROUND(quantity*unit_price,2)),0) FROM assets WHERE session_id=? AND portfolio_id=?",
                 BigDecimal.class,actor.sessionId(),workflow.portfolioId());
@@ -265,6 +347,7 @@ public class DemoWorkflowService {
     public DemoState submitDocument(AuthenticatedUser actor,String familyId,String type) {
         requireRole(actor,UserRole.BENEFICIARY);
         var c=select(actor,familyId,actor.userId(),true);
+        if(!acknowledged(c)) throw conflict("Registre sua ciência do aviso e o canal de contato antes de enviar documentos");
         if(c.family.stage()==0) throw conflict("O investidor precisa configurar o plano primeiro");
         if(!c.required().contains(type)) throw conflict("Documento não exigido nesta jurisdição");
         int changed=jdbc.update("""
@@ -377,6 +460,8 @@ public class DemoWorkflowService {
         requireRole(actor,UserRole.BENEFICIARY);
         var c=select(actor,familyId,actor.userId(),true);
         var current=view(c);
+        if(!current.conditions().adult()) throw conflict("Operação bloqueada até a maioridade fictícia aplicável");
+        if("BLOCKED".equals(current.event().receiptStatus())) throw conflict("Recebimento direto impedido. Consulte a decisão justificada do analista");
         if(!current.conditions().eligible() || !"NOT_REQUESTED".equals(current.operationStatus()))
             throw conflict("Conclua as condições desta jornada antes de solicitar uma operação");
         var amount=request.amount();
@@ -473,7 +558,10 @@ public class DemoWorkflowService {
             List<AllocationView> allocations, List<DocumentView> documents, int stage,
             String confirmationStatus, String analysisStatus, String operationStatus,
             String operationType, List<TimelineView> timeline, BigDecimal redemptionRate, OperationDetails operation,
-            BigDecimal beneficiaryAvailable, List<ActivityView> history, List<String> requiredDocuments, UUID beneficiaryId, Conditions conditions) {}
+            BigDecimal beneficiaryAvailable, List<ActivityView> history, List<String> requiredDocuments, UUID beneficiaryId, Conditions conditions,
+            EventView event) {}
+    public record EventView(OffsetDateTime reportedAt,OffsetDateTime notifiedAt,OffsetDateTime acknowledgedAt,
+            String contactChannel,String receiptStatus,String receiptReason) {}
     public record ActivityView(String actorName, String actorRole, String action, OffsetDateTime occurredAt, String actorEmail) {}
     public record OperationDetails(BigDecimal amount, BigDecimal penaltyRate, BigDecimal penaltyAmount,
             BigDecimal netAmount, String destination) {}

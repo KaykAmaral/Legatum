@@ -60,6 +60,23 @@ class DemoWorkflowController {
         return workflows.submitDocument(actor, familyId, request.type());
     }
 
+    @PostMapping("/event/report")
+    DemoWorkflowService.DemoState reportEvent(@AuthenticationPrincipal AuthenticatedUser actor,@PathVariable String familyId) {
+        return workflows.reportEvent(actor,familyId);
+    }
+
+    @PostMapping("/event/acknowledge")
+    DemoWorkflowService.DemoState acknowledgeEvent(@AuthenticationPrincipal AuthenticatedUser actor,@PathVariable String familyId,
+            @Valid @RequestBody ContactRequest request) {
+        return workflows.acknowledgeEvent(actor,familyId,request.channel());
+    }
+
+    @PostMapping("/event/receipt")
+    DemoWorkflowService.DemoState decideReceipt(@AuthenticationPrincipal AuthenticatedUser actor,@PathVariable String familyId,
+            @RequestParam UUID beneficiaryId,@Valid @RequestBody ReceiptRequest request) {
+        return workflows.decideReceipt(actor,familyId,beneficiaryId,request.blocked(),request.reason());
+    }
+
     @PostMapping("/review")
     DemoWorkflowService.DemoState review(@AuthenticationPrincipal AuthenticatedUser actor,@PathVariable String familyId,
             @RequestParam UUID beneficiaryId,@Valid @RequestBody ReviewRequest review) {
@@ -112,6 +129,8 @@ class DemoWorkflowController {
         }
     }
     record DocumentRequest(@NotBlank String type) {}
+    record ContactRequest(@NotBlank String channel) {}
+    record ReceiptRequest(boolean blocked,@NotBlank @Size(max=500) String reason) {}
     record ReviewRequest(@NotEmpty @Size(max=5) Map<String,@NotBlank String> decisions,@NotBlank @Size(max=500) String reason) {}
     record ConditionRequest(@Size(max=500) String reason) {}
     record OperationRequest(@NotBlank String type, BigDecimal amount, @Size(max = 200) String destination) {}
