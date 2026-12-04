@@ -27,6 +27,7 @@ public class DemoSessionService {
         var beneficiaryId = UUID.randomUUID();
         var confirmerId = UUID.randomUUID();
         var confirmer2Id = UUID.randomUUID();
+        var confirmer3Id = UUID.randomUUID();
         var analystId = UUID.randomUUID();
         var operatorId = UUID.randomUUID();
         var sofiaId = UUID.randomUUID();
@@ -44,6 +45,7 @@ public class DemoSessionService {
         insertUser(beneficiaryId, sessionId, "Miguel Almeida", "beneficiario@legatum.demo", "BR", "BENEFICIARY", true);
         insertUser(confirmerId, sessionId, "Helena Costa", "confirmador@legatum.demo", "PT", "CONFIRMER", true);
         insertUser(confirmer2Id, sessionId, "André Vidal", "confirmador2@legatum.demo", "FR", "CONFIRMER", true);
+        insertUser(confirmer3Id, sessionId, "Clara Vogel", "confirmador3@legatum.demo", "DE", "CONFIRMER", true);
         insertUser(analystId, sessionId, "Laura Nunes", "analista@legatum.demo", "BR", "ANALYST", true);
         insertUser(operatorId, sessionId, "Rafael Lima", "executor@legatum.demo", "BR", "OPERATOR", true);
         insertUser(sofiaId, sessionId, "Sofia Almeida", "sofia@legatum.demo", "PT", "BENEFICIARY", true);
@@ -110,9 +112,11 @@ public class DemoSessionService {
 
     private void insertUser(UUID id, UUID sessionId, String name, String email, String country, String role, boolean active) {
         jdbc.update("""
-                INSERT INTO users (id, session_id, full_name, email, country_code, role, active, password_hash)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, sessionId, name, email, country, role, active, PASSWORD_HASH);
+                INSERT INTO users (id, session_id, full_name, email, country_code, date_of_birth, role, active, password_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, id, sessionId, name, email, country,
+                "BENEFICIARY".equals(role)?java.time.LocalDate.of(1990,1,1):null,
+                role, active, PASSWORD_HASH);
     }
 
     private UUID createFamily(UUID sessionId, UUID investorId, String name, String currency, String rule,

@@ -32,6 +32,7 @@ evidências e decisões necessárias para avaliação e manutenção.
 - [Verificação documental](architecture/document-verification.md)
 - [Confirmações independentes](architecture/independent-confirmations.md)
 - [Motor de jurisdições](architecture/jurisdiction-engine.md)
+- [Fronteira D6/D9](architecture/d6-d9-integration.md)
 - [Contestações](architecture/contestations.md)
 - [Portabilidade e resgate](architecture/portability-redemption.md)
 - [Auditoria verificável](architecture/verifiable-audit.md)

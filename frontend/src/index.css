@@ -45,3 +45,9 @@
 .investorEditor .editorFooter{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:18px;border-top:1px solid var(--line);color:var(--m);font-size:11px}
 .investorEditor .editorFooter strong{display:block;margin-top:4px;color:var(--t);font-size:15px}
 @media(max-width:700px){.modalCard:has(.investorEditor){padding:20px}.investorEditor .formGrid,.investorEditor .editorAllocationRow{grid-template-columns:1fr 1fr}.investorEditor .formGrid label:first-child{grid-column:1/-1}.investorEditor .editorAllocationRow button{grid-column:1/-1}.investorEditor .editorFooter{align-items:stretch;flex-direction:column}.investorEditor .editorFooter button{width:100%}}
+
+.wizardBeneficiaryFields{grid-template-columns:1.5fr 1fr 1fr .75fr}@media(max-width:600px){.wizardBeneficiaryFields{grid-template-columns:1fr}}
+
+.wizardBeneficiaryFields{grid-template-columns:1.3fr 1fr .8fr 1fr .7fr}@media(max-width:700px){.wizardBeneficiaryFields{grid-template-columns:1fr 1fr}.wizardBeneficiaryFields label:first-child{grid-column:1/-1}}@media(max-width:480px){.wizardBeneficiaryFields{grid-template-columns:1fr}.wizardBeneficiaryFields label:first-child{grid-column:auto}}
+
+.ruleSummary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}.ruleSummary span{padding:13px;border:1px solid var(--line);border-radius:9px;background:#faf8f2;color:var(--m);font-size:11px}.ruleSummary b{display:block;margin-bottom:4px;color:var(--t);font-size:16px}@media(max-width:700px){.ruleSummary{grid-template-columns:1fr 1fr}}

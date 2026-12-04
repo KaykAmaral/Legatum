@@ -15,6 +15,14 @@ Esses valores não representam legislação real. Cada alteração futura dever�
 criar uma nova versão; eventos e processos preservam o identificador da versão
 que estava vigente na data do evento.
 
+Para processos novos, a estrutura e o beneficiário podem estar em países
+diferentes. Cada requisito usa a exigência maior entre os dois países, e o
+resultado é registrado no próprio caso: número de documentos, confirmações,
+prazo, revisão, parecer fiscal, penalidade e maioridade. Brasil usa 18 anos;
+França e Alemanha, 21. Menores não podem solicitar operações. Casos anteriores
+à migração V20 preservam a exigência documental original e não são bloqueados
+por uma data de nascimento que nunca foi coletada.
+
 ## Parecer determinístico
 
 O parecer informa código e versão da regra, resultado, condições e

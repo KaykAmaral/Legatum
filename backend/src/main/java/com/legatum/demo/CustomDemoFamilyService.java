@@ -29,6 +29,8 @@ class CustomDemoFamilyService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A distribuição deve somar 100%");
         if (request.beneficiaries().stream().map(b -> b.name().trim().toLowerCase(java.util.Locale.ROOT)).distinct().count() != request.beneficiaries().size())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Os nomes dos beneficiários devem ser diferentes");
+        if (request.beneficiaries().stream().anyMatch(b -> b.dateOfBirth() == null))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe a data de nascimento de cada beneficiário");
         var session = actor.sessionId();
         var familyId = "custom-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         var portfolio = UUID.randomUUID();
@@ -47,8 +49,8 @@ class CustomDemoFamilyService {
                 session, familyId, request.name().trim(), request.investorName().trim(), request.bankName().trim(), country);
         for (var b : request.beneficiaries()) {
             var id = UUID.randomUUID();
-            jdbc.update("INSERT INTO users (id, session_id, full_name, email, country_code, role, active, password_hash) SELECT ?, ?, ?, ?, ?, 'BENEFICIARY', TRUE, password_hash FROM users WHERE id = ? AND session_id = ?",
-                    id, session, b.name().trim(), "demo-" + id + "@legatum.demo", country, actor.userId(), session);
+            jdbc.update("INSERT INTO users (id, session_id, full_name, email, country_code, date_of_birth, role, active, password_hash) SELECT ?, ?, ?, ?, ?, ?, 'BENEFICIARY', TRUE, password_hash FROM users WHERE id = ? AND session_id = ?",
+                    id, session, b.name().trim(), "demo-" + id + "@legatum.demo", b.countryCode()==null?country:b.countryCode(), b.dateOfBirth(), actor.userId(), session);
             jdbc.update("INSERT INTO plan_beneficiaries (id, session_id, plan_id, beneficiary_id, relationship, percentage) VALUES (?, ?, ?, ?, ?, ?)",
                     UUID.randomUUID(), session, plan, id, b.relationship().trim(), b.percentage());
             jdbc.update("INSERT INTO demo_family_beneficiaries (session_id, family_id, beneficiary_id) VALUES (?, ?, ?)", session, familyId, id);

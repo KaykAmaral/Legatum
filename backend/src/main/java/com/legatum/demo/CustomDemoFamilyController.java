@@ -1,6 +1,7 @@
 package com.legatum.demo;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -33,5 +34,11 @@ class CustomDemoFamilyController {
             @NotEmpty @Size(max = 30) List<@Valid Beneficiary> beneficiaries) {}
     record Beneficiary(@NotBlank @Size(max = 150) String name,
             @NotBlank @Size(max = 50) String relationship,
-            @NotNull @DecimalMin("0.0001") @Digits(integer = 3, fraction = 4) BigDecimal percentage) {}
+            @NotNull @DecimalMin("0.0001") @Digits(integer = 3, fraction = 4) BigDecimal percentage,
+            @Pattern(regexp = "BR|FR|DE") String countryCode,
+            @NotNull @Past LocalDate dateOfBirth) {
+        Beneficiary(String name, String relationship, BigDecimal percentage) {
+            this(name, relationship, percentage, null, null);
+        }
+    }
 }

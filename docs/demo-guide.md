@@ -30,11 +30,11 @@ adormecer; nesse caso, aguarde o primeiro carregamento e tente novamente.
 ## Fluxo interativo recomendado
 
 1. Em **Investidor → Visão geral**, abra Editar distribuição para ajustar percentuais ou Editar patrimônio para acrescentar um ativo. A janela fecha após salvamento confirmado e a confirmação aparece na página. Uma família criada pelo avaliador já começa com o plano configurado. Em **Beneficiários**, consulte o estado documental de cada pessoa.
-2. Escolha um beneficiário. Em **Evidências**, envie os registros fictícios exigidos. Brasil exige cinco, França três e Alemanha dois.
+2. Escolha um beneficiário. Em **Evidências**, envie os registros fictícios exigidos. Brasil exige cinco, França três e Alemanha dois. Para famílias novas, informe o país e a data de nascimento de cada beneficiário. Em casos entre países, o sistema combina as exigências maiores de ambos.
 3. Em **Analista → Evidências**, selecione a mesma pessoa, marque as decisões e envie a justificativa. O beneficiário pode reenviar um item rejeitado.
-4. Em **Confirmador → Evidências**, selecione a pessoa e confirme. Troque para o segundo confirmador e registre a segunda confirmação.
+4. Em **Confirmador → Evidências**, selecione a pessoa e confirme. Troque para outro confirmador e registre a segunda confirmação. Há três contas distintas disponíveis; duas assinaturas bastam.
 5. Em **Beneficiário → Evidências**, o prazo começa após a segunda confirmação. Para testá-lo, abra uma contestação ou use **Simular fim do prazo**. O analista resolve contestações em **Evidências**. Na França, ele também conclui a análise. Na Alemanha, registra primeiro o parecer fiscal.
-6. Com as condições satisfeitas, o beneficiário informa o valor desejado. A portabilidade exige instituição fictícia de destino. O resgate apresenta o desconto da jurisdição e o líquido estimado.
+6. Com as condições satisfeitas, o beneficiário informa o valor desejado. A portabilidade exige instituição fictícia de destino. O resgate apresenta o desconto da jurisdição e o líquido estimado. Menores ficam bloqueados até a maioridade fictícia configurada: 18 anos no Brasil e 21 na França e Alemanha.
 7. Em **Operador → Processos**, autorize a solicitação e confirme sua execução. Confira o débito na visão geral, a última etapa concluída e o autor e a hora no histórico. Repita com outro beneficiário para acompanhar processos independentes.
 
 A linha do tempo é navegável e atualizada pelo estado persistido no backend da

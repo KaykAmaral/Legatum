@@ -32,8 +32,8 @@ class DemoWorkflowIntegrationTest {
         var investor = actor(session, "titular@legatum.demo", UserRole.INVESTOR);
         var family = customFamilies.create(investor, new CustomDemoFamilyController.CreateFamily(
                 "Família Teste", "Investidor Teste", "Banco Fictício", "FR", new BigDecimal("1000.00"),
-                java.util.List.of(new CustomDemoFamilyController.Beneficiary("Pessoa A", "Filha", new BigDecimal("30")),
-                        new CustomDemoFamilyController.Beneficiary("Pessoa B", "Filho", new BigDecimal("70")))));
+                java.util.List.of(new CustomDemoFamilyController.Beneficiary("Pessoa A", "Filha", new BigDecimal("30"),"BR",java.time.LocalDate.of(1990,1,1)),
+                        new CustomDemoFamilyController.Beneficiary("Pessoa B", "Filho", new BigDecimal("70"),"BR",java.time.LocalDate.of(1990,1,1)))));
         var first = actor(session, family.beneficiaries().get(0).email(), UserRole.BENEFICIARY);
         var second = actor(session, family.beneficiaries().get(1).email(), UserRole.BENEFICIARY);
         assertEquals(0, workflows.state(first, family.id()).beneficiaryAvailable().compareTo(family.beneficiaries().get(0).percentage().multiply(BigDecimal.TEN)));
@@ -43,6 +43,26 @@ class DemoWorkflowIntegrationTest {
         assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> workflows.state(outsider, family.id()));
     }
 
+    @Test void crossBorderMinorUsesStricterRequirementsAndCannotRequest() {
+        var session=sessions.create().sessionId();
+        var investor=actor(session,"titular@legatum.demo",UserRole.INVESTOR);
+        var family=customFamilies.create(investor,new CustomDemoFamilyController.CreateFamily(
+                "Família Transfronteiriça","Investidor","Banco Fictício","BR",new BigDecimal("1000"),
+                java.util.List.of(new CustomDemoFamilyController.Beneficiary("Pessoa Menor","Filha",
+                        new BigDecimal("100"),"FR",java.time.LocalDate.of(2015,1,1)))));
+        var person=actor(session,family.beneficiaries().getFirst().email(),UserRole.BENEFICIARY);
+        var state=workflows.state(person,family.id());
+        assertEquals(5,state.requiredDocuments().size());
+        assertEquals(72,state.conditions().contestHours());
+        assertEquals(21,state.conditions().majorityAge());
+        assertEquals("BR",state.conditions().structureCountry());
+        assertEquals("FR",state.conditions().beneficiaryCountry());
+        assertTrue(state.conditions().requiresReview());
+        assertEquals(0,new BigDecimal("10").compareTo(state.redemptionRate()));
+        assertFalse(state.conditions().adult());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.requestOperation(person,family.id(),
+                new DemoWorkflowController.OperationRequest("REDEMPTION",BigDecimal.ONE,null)));
+    }
     @Test void jurisdictionCountsAndBeneficiaryEdits() {
         var session = sessions.create().sessionId();
         var investor = actor(session, "titular@legatum.demo", UserRole.INVESTOR);
@@ -51,7 +71,7 @@ class DemoWorkflowIntegrationTest {
         assertEquals(2, workflows.state(investor, "schneider").requiredDocuments().size());
         var result = workflows.updateAllocations(investor, "almeida", new DemoWorkflowController.AllocationRequest(java.util.List.of(
                 new DemoWorkflowController.AllocationItem("Miguel Almeida", "Filho", new BigDecimal("60")),
-                new DemoWorkflowController.AllocationItem("Novo Beneficiário", "Familiar", new BigDecimal("40")))));
+                new DemoWorkflowController.AllocationItem("Novo Beneficiário", "Familiar", new BigDecimal("40"),"BR",java.time.LocalDate.of(1990,1,1)))));
         assertEquals(2, result.allocations().size());
         assertTrue(result.allocations().stream().anyMatch(a -> a.name().equals("Novo Beneficiário") && a.email() != null));
         assertTrue(result.allocations().stream().noneMatch(a -> a.name().equals("Sofia Almeida")));
@@ -64,6 +84,8 @@ class DemoWorkflowIntegrationTest {
         var operator=actor(session,"executor@legatum.demo",UserRole.OPERATOR);
         var firstSigner=actor(session,"confirmador@legatum.demo",UserRole.CONFIRMER);
         var secondSigner=actor(session,"confirmador2@legatum.demo",UserRole.CONFIRMER);
+        var thirdSigner=actor(session,"confirmador3@legatum.demo",UserRole.CONFIRMER);
+        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM users WHERE session_id=? AND role='CONFIRMER' AND active",Integer.class,session));
         var miguel=actor(session,"beneficiario@legatum.demo",UserRole.BENEFICIARY);
         var sofia=actor(session,"sofia@legatum.demo",UserRole.BENEFICIARY);
         var family="almeida";
@@ -90,7 +112,8 @@ class DemoWorkflowIntegrationTest {
             workflows.review(analyst,family,id,decisions,"Verificado");
             workflows.confirm(firstSigner,family,id);
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.confirm(firstSigner,family,id));
-            workflows.confirm(secondSigner,family,id);
+            workflows.confirm(person==miguel?thirdSigner:secondSigner,family,id);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.confirm(person==miguel?secondSigner:thirdSigner,family,id));
             workflows.condition(person,family,id,"contest","Verificar o plano");
             assertFalse(workflows.condition(person,family,id,"advance-clock",null).conditions().eligible());
             assertTrue(workflows.condition(analyst,family,id,"resolve","Verificado").conditions().eligible());

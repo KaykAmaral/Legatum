@@ -1,6 +1,7 @@
 package com.legatum.demo;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -103,7 +104,13 @@ class DemoWorkflowController {
     record AllocationRequest(@NotEmpty @Size(max=30) List<@NotNull @Valid AllocationItem> allocations) {}
     record AllocationItem(@NotBlank @Size(max = 150) String name,
             @NotBlank @Size(max = 50) String relationship,
-            @NotNull @DecimalMin("0.0001") @Digits(integer=3,fraction=4) BigDecimal percentage) {}
+            @NotNull @DecimalMin("0.0001") @Digits(integer=3,fraction=4) BigDecimal percentage,
+            @jakarta.validation.constraints.Pattern(regexp="BR|FR|DE") String countryCode,
+            @jakarta.validation.constraints.Past LocalDate dateOfBirth) {
+        AllocationItem(String name,String relationship,BigDecimal percentage) {
+            this(name,relationship,percentage,null,null);
+        }
+    }
     record DocumentRequest(@NotBlank String type) {}
     record ReviewRequest(@NotEmpty @Size(max=5) Map<String,@NotBlank String> decisions,@NotBlank @Size(max=500) String reason) {}
     record ConditionRequest(@Size(max=500) String reason) {}

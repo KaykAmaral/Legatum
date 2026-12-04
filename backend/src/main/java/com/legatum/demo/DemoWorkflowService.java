@@ -59,15 +59,15 @@ public class DemoWorkflowService {
                 FROM succession_plans sp JOIN plan_beneficiaries pb ON pb.plan_id=sp.id
                 JOIN users u ON u.id=pb.beneficiary_id
                 LEFT JOIN demo_documents d ON d.session_id=u.session_id AND d.family_id=? AND d.beneficiary_id=u.id
-                    AND d.type=ANY(string_to_array(?,','))
                 WHERE sp.portfolio_id=? AND sp.session_id=? AND sp.status='ACTIVE' AND (? <> 'BENEFICIARY' OR u.id=?)
                 GROUP BY u.id,pb.id ORDER BY pb.percentage DESC,u.full_name,u.id
                 """,(rs,n)->new AllocationView(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getObject(4,UUID.class),
-                    rs.getString(5),rs.getInt(6),rs.getInt(7),rs.getInt(8)),family.familyId(),String.join(",",family.required()),
+                    rs.getString(5),rs.getInt(6),rs.getInt(7),rs.getInt(8)),family.familyId(),
                     family.portfolioId(),actor.sessionId(),actor.role().name(),actor.userId());
     }
 
-    private record Case(AuthenticatedUser actor, Family family, List<AllocationView> allocations, AllocationView person) {
+    private record Case(AuthenticatedUser actor, Family family, List<AllocationView> allocations,
+            AllocationView person, List<String> required) {
         UUID session() { return actor.sessionId(); }
         UUID portfolio() { return family.portfolioId(); }
         UUID id() { return person.id(); }
@@ -78,19 +78,25 @@ public class DemoWorkflowService {
         var people=allocations(actor,family);
         var person=people.stream().filter(p -> personId==null || personId.equals(p.id())).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        return new Case(actor,family,people,person);
+        int count=jdbc.queryForObject("SELECT required_document_count FROM demo_beneficiary_cases WHERE session_id=? AND portfolio_id=? AND beneficiary_id=?",
+                Integer.class,actor.sessionId(),family.portfolioId(),person.id());
+        var required=com.legatum.succession.EvidenceType.forCount(count).stream().map(Enum::name).toList();
+        return new Case(actor,family,people,person,required);
     }
 
     public record Conditions(int confirmations,int requiredConfirmations,boolean alreadyConfirmed,
             boolean requiresReview,boolean requiresFiscal,boolean fiscalApproved,boolean contestOpen,
-            OffsetDateTime deadline,boolean periodClosed,boolean eligible,boolean legacyRevalidation) {}
+            OffsetDateTime deadline,boolean periodClosed,boolean eligible,boolean legacyRevalidation,
+            boolean adult,String structureCountry,String beneficiaryCountry,int majorityAge,int contestHours) {}
     private record Progress(String analysis,String operationStatus,String operationType,
             BigDecimal rate,OperationDetails operation,Conditions conditions) {}
 
     private Progress progress(Case c) {
         return jdbc.queryForObject("""
-                SELECT c.*, r.required_confirmations,r.requires_analyst_review,r.redemption_penalty,
-                    COALESCE((r.configuration->>'requiresFiscalOpinion')::boolean,false) AS needs_fiscal,
+                SELECT c.*, c.requires_fiscal_opinion AS needs_fiscal,
+                    (c.legacy_age_unknown OR EXISTS (SELECT 1 FROM users u WHERE u.session_id=c.session_id
+                        AND u.id=c.beneficiary_id AND u.date_of_birth IS NOT NULL
+                        AND EXTRACT(YEAR FROM age(CURRENT_DATE,u.date_of_birth))>=c.majority_age)) AS adult,
                     c.contest_deadline <= GREATEST(NOW(),c.simulated_at) AS closed,
                     (SELECT count(*) FROM demo_case_confirmations k WHERE (k.session_id,k.portfolio_id,k.beneficiary_id)=
                         (c.session_id,c.portfolio_id,c.beneficiary_id)) AS confirmations,
@@ -103,10 +109,13 @@ public class DemoWorkflowService {
                     boolean review=rs.getBoolean("requires_analyst_review"),fiscal=rs.getBoolean("needs_fiscal"),
                             fiscalApproved=rs.getBoolean("fiscal_approved"),open=rs.getBoolean("contest_open"),closed=rs.getBoolean("closed");
                     var analysis=rs.getString("analysis_status");
-                    boolean eligible=OperationEligibility.satisfied(c.person.approved()==c.family.required().size(),
+                    boolean adult=rs.getBoolean("adult");
+                    boolean eligible=adult && OperationEligibility.satisfied(c.person.approved()==c.required().size(),
                         received,required,closed,open,review,"APPROVED".equals(analysis),fiscal,fiscalApproved);
                     var conditions=new Conditions(received,required,rs.getBoolean("signed"),review,fiscal,fiscalApproved,open,
-                        rs.getObject("contest_deadline",OffsetDateTime.class),closed,eligible,rs.getBoolean("legacy_revalidation"));
+                        rs.getObject("contest_deadline",OffsetDateTime.class),closed,eligible,rs.getBoolean("legacy_revalidation"),
+                        adult,rs.getString("structure_country_code"),rs.getString("beneficiary_country_code"),
+                        rs.getInt("majority_age"),rs.getInt("contest_period_hours"));
                     var amount=rs.getBigDecimal("operation_amount");
                     var operation=amount==null?null:new OperationDetails(amount,rs.getBigDecimal("operation_penalty_rate"),
                         rs.getBigDecimal("operation_penalty_amount"),rs.getBigDecimal("operation_net_amount"),rs.getString("operation_destination"));
@@ -149,7 +158,7 @@ public class DemoWorkflowService {
                 SELECT type,status,review_reason,created_at,reviewed_at FROM demo_documents
                 WHERE session_id=? AND family_id=? AND beneficiary_id=? AND type=ANY(string_to_array(?,',')) ORDER BY type
                 """,(rs,n)->new DocumentView(rs.getString(1),rs.getString(2),rs.getString(3),
-                rs.getObject(4,OffsetDateTime.class),rs.getObject(5,OffsetDateTime.class)),c.session(),c.family.familyId(),c.id(),String.join(",",c.family.required()));
+                rs.getObject(4,OffsetDateTime.class),rs.getObject(5,OffsetDateTime.class)),c.session(),c.family.familyId(),c.id(),String.join(",",c.required()));
         var history=jdbc.query("""
                 SELECT u.full_name,u.role,h.action,h.occurred_at,u.email FROM demo_activity_history h JOIN users u ON u.id=h.actor_id
                 WHERE h.session_id=? AND h.family_id=? AND (? <> 'BENEFICIARY' OR h.beneficiary_id=? OR h.actor_id=?)
@@ -158,15 +167,15 @@ public class DemoWorkflowService {
                 c.session(),c.family.familyId(),c.actor.role().name(),c.id(),c.actor.userId());
         boolean confirmed=conditions.confirmations()>=conditions.requiredConfirmations();
         var labels=List.of("Plano configurado","Documentos enviados","Evidências aprovadas","Confirmações independentes","Condições da jurisdição","Operação executada");
-        boolean[] completed={c.family.stage()>0,c.person.submitted()==c.family.required().size(),
-            c.person.approved()==c.family.required().size(),confirmed,conditions.eligible(),executed};
+        boolean[] completed={c.family.stage()>0,c.person.submitted()==c.required().size(),
+            c.person.approved()==c.required().size(),confirmed,conditions.eligible(),executed};
         int stage=0;
         while(stage<completed.length && (executed || completed[stage])) stage++;
         var timeline=new java.util.ArrayList<TimelineView>();
         for(int i=0;i<labels.size();i++) timeline.add(new TimelineView(i,labels.get(i),i<stage?"COMPLETED":i==stage?"CURRENT":"PENDING"));
         return new DemoState(c.family.familyId(),c.portfolio(),gross.subtract(debited),assets,c.allocations,documents,Math.min(stage,5),
                 confirmed?"CONFIRMED":"PENDING",progress.analysis(),progress.operationStatus(),progress.operationType(),timeline,
-                progress.rate(),progress.operation(),available,history,c.family.required(),c.id(),conditions);
+                progress.rate(),progress.operation(),available,history,c.required(),c.id(),conditions);
     }
 
     @Transactional
@@ -221,11 +230,13 @@ public class DemoWorkflowService {
         for (var item : request.allocations()) {
             var beneficiaryId = existing.stream().filter(e -> e.getKey().equals(item.name().trim())).map(java.util.Map.Entry::getValue).findFirst().orElse(null);
             if (beneficiaryId == null) {
+                if (item.countryCode() == null || item.dateOfBirth() == null)
+                    throw conflict("Informe o país e a data de nascimento do novo beneficiário");
                 beneficiaryId = UUID.randomUUID();
                 jdbc.update("""
-                        INSERT INTO users (id, session_id, full_name, email, country_code, role, active, password_hash)
-                        SELECT ?, ?, ?, ?, country_code, 'BENEFICIARY', TRUE, password_hash FROM users WHERE session_id = ? AND id = ?
-                        """, beneficiaryId, actor.sessionId(), item.name().trim(), "demo-" + beneficiaryId + "@legatum.demo", actor.sessionId(), actor.userId());
+                        INSERT INTO users (id, session_id, full_name, email, country_code, date_of_birth, role, active, password_hash)
+                        SELECT ?, ?, ?, ?, ?, ?, 'BENEFICIARY', TRUE, password_hash FROM users WHERE session_id = ? AND id = ?
+                        """, beneficiaryId, actor.sessionId(), item.name().trim(), "demo-" + beneficiaryId + "@legatum.demo", item.countryCode(), item.dateOfBirth(), actor.sessionId(), actor.userId());
                 if (workflow.familyId().startsWith("custom-"))
                     jdbc.update("INSERT INTO demo_family_beneficiaries (session_id, family_id, beneficiary_id) VALUES (?, ?, ?)", actor.sessionId(), workflow.familyId(), beneficiaryId);
             }
@@ -255,7 +266,7 @@ public class DemoWorkflowService {
         requireRole(actor,UserRole.BENEFICIARY);
         var c=select(actor,familyId,actor.userId(),true);
         if(c.family.stage()==0) throw conflict("O investidor precisa configurar o plano primeiro");
-        if(!c.family.required().contains(type)) throw conflict("Documento não exigido nesta jurisdição");
+        if(!c.required().contains(type)) throw conflict("Documento não exigido nesta jurisdição");
         int changed=jdbc.update("""
                 INSERT INTO demo_documents (session_id,family_id,beneficiary_id,type,submitted_by) VALUES (?,?,?,?,?)
                 ON CONFLICT (session_id,family_id,beneficiary_id,type) DO UPDATE SET status='PENDING',submitted_by=EXCLUDED.submitted_by,
@@ -273,9 +284,9 @@ public class DemoWorkflowService {
         var current=progress(c);
         if(!"NOT_REQUESTED".equals(current.operationStatus()) && !current.conditions().legacyRevalidation()) throw conflict("A operação já foi solicitada");
         if(reason==null || reason.isBlank()) throw conflict("Informe a justificativa da revisão");
-        if(!decisions.keySet().equals(java.util.Set.copyOf(c.family.required()))) throw conflict("Revise todos os documentos exigidos");
+        if(!decisions.keySet().equals(java.util.Set.copyOf(c.required()))) throw conflict("Revise todos os documentos exigidos");
         boolean changed=false;
-        for(String type:c.family.required()) {
+        for(String type:c.required()) {
             String status=decision(decisions.get(type));
             var old=jdbc.query("SELECT status FROM demo_documents WHERE session_id=? AND family_id=? AND beneficiary_id=? AND type=?",
                 (rs,n)->rs.getString(1),c.session(),familyId,c.id(),type).stream().findFirst().orElseThrow(()->conflict("Aguarde o envio de todos os documentos"));
@@ -303,15 +314,15 @@ public class DemoWorkflowService {
     public DemoState confirm(AuthenticatedUser actor,String familyId,UUID person) {
         requireRole(actor,UserRole.CONFIRMER);
         var c=select(actor,familyId,person,true);
-        if(c.person.approved()!=c.family.required().size()) throw conflict("Todas as evidências exigidas precisam estar aprovadas");
+        if(c.person.approved()!=c.required().size()) throw conflict("Todas as evidências exigidas precisam estar aprovadas");
         var conditions=progress(c).conditions();
         if(conditions.alreadyConfirmed() || conditions.confirmations()>=conditions.requiredConfirmations()) throw conflict("Confirmação já registrada");
         jdbc.update("INSERT INTO demo_case_confirmations (session_id,portfolio_id,beneficiary_id,confirmer_id) VALUES (?,?,?,?)",
                 c.session(),c.portfolio(),c.id(),actor.userId());
         if(conditions.confirmations()+1==conditions.requiredConfirmations())
             jdbc.update("""
-                    UPDATE demo_beneficiary_cases c SET contest_deadline=NOW()+r.contest_period_hours*INTERVAL '1 hour'
-                    FROM jurisdiction_rules r WHERE r.id=c.rule_id AND c.session_id=? AND c.portfolio_id=? AND c.beneficiary_id=?
+                    UPDATE demo_beneficiary_cases c SET contest_deadline=NOW()+c.contest_period_hours*INTERVAL '1 hour'
+                    WHERE c.session_id=? AND c.portfolio_id=? AND c.beneficiary_id=?
                     """,c.session(),c.portfolio(),c.id());
         activity(c,"Registrou confirmação independente");
         return state(actor,familyId,c.id());
