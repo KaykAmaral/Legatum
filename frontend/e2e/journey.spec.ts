@@ -11,7 +11,11 @@ test('acompanha o mesmo processo nos cinco perfis até o débito', async ({ page
     await page.getByRole('navigation',{name:'Navegação da área interna'}).getByRole('button',{name:/Evidências/}).click()
   }
   await page.goto('/')
+  const opening=page.waitForResponse(response=>response.url().includes('/api/auth/demo-session')&&response.request().method()==='POST',{timeout:60_000})
   await button('Acessar').click()
+  const access=await opening
+  expect(access.status(),"A abertura da sessão demonstrativa falhou").toBe(200)
+  await expect(button(/Família Almeida/)).toBeVisible({timeout:60_000})
   await button(/Família Almeida/).click()
   await page.locator('button.profile').filter({hasText:/^Investidor/}).click()
   await button('Editar patrimônio').click()
@@ -72,7 +76,11 @@ test('acompanha o mesmo processo nos cinco perfis até o débito', async ({ page
 
 test('recupera a família personalizada e seus beneficiários ao reabrir', async ({ page }) => {
   await page.goto('/')
+  const opening=page.waitForResponse(response=>response.url().includes('/api/auth/demo-session')&&response.request().method()==='POST',{timeout:60_000})
   await page.getByRole('button',{name:'Acessar',exact:true}).click()
+  const access=await opening
+  expect(access.status(),"A abertura da sessão demonstrativa falhou").toBe(200)
+  await expect(page.getByRole('button',{name:/Criar família/})).toBeVisible({timeout:60_000})
   await page.getByRole('button',{name:/Criar família/}).click()
   await page.getByLabel('Nome da família').fill('Família de teste')
   await page.getByLabel('Nome do investidor').fill('Investidora Teste')

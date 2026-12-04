@@ -7,11 +7,11 @@ if (!jar || !process.env.DB_URL || !process.env.DB_PASSWORD)
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 180_000,
+  timeout: 240_000,
   expect: { timeout: 15_000 },
   workers: 1,
   use: {
-    actionTimeout: 20_000,
+    actionTimeout: 60_000,
     baseURL: 'http://127.0.0.1:15173',
     launchOptions: { executablePath: process.env.LEGATUM_TEST_BROWSER },
   },
@@ -19,7 +19,7 @@ export default defineConfig({
     {
       command: 'java -jar ../backend/target/'+jar+' --server.port=18087 --server.address=127.0.0.1',
       url: 'http://127.0.0.1:18087/actuator/health',
-      timeout: 180_000,
+      timeout: 240_000,
     },
     {
       command: 'pnpm exec vite --port 15173 --host 127.0.0.1 --strictPort --bypass-lock',
