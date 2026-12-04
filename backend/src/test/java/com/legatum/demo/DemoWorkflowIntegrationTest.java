@@ -57,11 +57,69 @@ class DemoWorkflowIntegrationTest {
         assertEquals(21,state.conditions().majorityAge());
         assertEquals("BR",state.conditions().structureCountry());
         assertEquals("FR",state.conditions().beneficiaryCountry());
+        assertEquals("FR",state.allocations().getFirst().countryCode());
+        assertTrue(state.rule().explanation().contains("BR (regra A v1) e FR (regra B v1)"));
+        assertEquals(1,state.rule().beneficiaryVersion());
         assertTrue(state.conditions().requiresReview());
         assertEquals(0,new BigDecimal("10").compareTo(state.redemptionRate()));
         assertFalse(state.conditions().adult());
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->workflows.requestOperation(person,family.id(),
                 new DemoWorkflowController.OperationRequest("REDEMPTION",BigDecimal.ONE,null)));
+    }
+    @Test void newerRuleAppliesOnlyToNewCases() {
+        var session=sessions.create().sessionId();
+        var investor=actor(session,"titular@legatum.demo",UserRole.INVESTOR);
+        var old=workflows.state(investor,"moreau");
+        assertEquals(3,old.requiredDocuments().size());
+        assertEquals(1,old.rule().beneficiaryVersion());
+        jdbc.update("""
+            INSERT INTO jurisdiction_rules(code,version,name,required_confirmations,requires_analyst_review,
+                contest_period_hours,redemption_penalty,configuration,effective_from)
+            VALUES ('B',2,'Regra fictícia B v2',3,true,120,12,
+                '{"majorityAge":22,"requiredDocumentCount":4,"requiresFiscalOpinion":true}'::jsonb,NOW()-INTERVAL '1 minute')
+            """);
+        var family=customFamilies.create(investor,new CustomDemoFamilyController.CreateFamily(
+                "Família Versão 2","Investidor","Banco Fictício","FR",new BigDecimal("1000"),
+                java.util.List.of(new CustomDemoFamilyController.Beneficiary("Beneficiária","Filha",
+                        new BigDecimal("100"),"FR",java.time.LocalDate.of(1990,1,1)))));
+        var next=workflows.state(investor,family.id());
+        assertEquals(4,next.requiredDocuments().size());
+        assertEquals(3,next.conditions().requiredConfirmations());
+        assertEquals(120,next.conditions().contestHours());
+        assertEquals(22,next.conditions().majorityAge());
+        assertTrue(next.conditions().requiresFiscal());
+        assertEquals(2,next.rule().structureVersion());
+        assertEquals(2,next.rule().beneficiaryVersion());
+        assertEquals(3,workflows.state(investor,"moreau").requiredDocuments().size());
+        assertEquals(1,workflows.state(investor,"moreau").rule().beneficiaryVersion());
+    }
+
+    @Test void newCountryCanBeConfiguredWithoutBusinessCode() {
+        var session=sessions.create().sessionId();
+        var investor=actor(session,"titular@legatum.demo",UserRole.INVESTOR);
+        jdbc.update("""
+            INSERT INTO jurisdiction_rules(code,version,name,required_confirmations,requires_analyst_review,
+                contest_period_hours,redemption_penalty,configuration,effective_from)
+            VALUES ('D',1,'Regra fictícia de teste',2,false,60,7,
+                '{"majorityAge":20,"requiredDocumentCount":4,"requiresFiscalOpinion":false}'::jsonb,NOW()-INTERVAL '1 minute')
+            """);
+        jdbc.update("INSERT INTO demo_country_jurisdictions(country_code,country_name,currency,rule_code) VALUES ('ES','País fictício de teste','EUR','D')");
+        var family=customFamilies.create(investor,new CustomDemoFamilyController.CreateFamily(
+                "Família Nova","Investidor","Banco Fictício","ES",new BigDecimal("1000"),
+                java.util.List.of(new CustomDemoFamilyController.Beneficiary("Beneficiária","Filha",
+                        new BigDecimal("100"),"ES",java.time.LocalDate.of(1990,1,1)))));
+        var state=workflows.state(investor,family.id());
+        assertEquals(4,state.requiredDocuments().size());
+        assertEquals("ES",state.conditions().structureCountry());
+        assertEquals("ES",state.conditions().beneficiaryCountry());
+        assertEquals("D",state.rule().structureCode());
+        assertEquals(60,state.conditions().contestHours());
+        assertEquals(20,state.conditions().majorityAge());
+        assertEquals("EUR",family.currency());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->customFamilies.create(investor,
+                new CustomDemoFamilyController.CreateFamily("Família Inválida","Investidor","Banco Fictício","ZZ",
+                    new BigDecimal("1000"),java.util.List.of(new CustomDemoFamilyController.Beneficiary(
+                    "Pessoa","Filha",new BigDecimal("100"),"ZZ",java.time.LocalDate.of(1990,1,1))))));
     }
     @Test void jurisdictionCountsAndBeneficiaryEdits() {
         var session = sessions.create().sessionId();

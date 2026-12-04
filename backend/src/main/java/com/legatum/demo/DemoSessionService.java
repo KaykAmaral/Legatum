@@ -15,9 +15,11 @@ public class DemoSessionService {
 
     private static final String PASSWORD_HASH = "$2a$10$Qgw0A.E.NX3SIR2xcAUobeX1L4Yy6J3taU6GrdEVI.9rV8Jr.sntC";
     private final JdbcTemplate jdbc;
+    private final DemoJurisdictionCatalog catalog;
 
-    public DemoSessionService(JdbcTemplate jdbc) {
+    public DemoSessionService(JdbcTemplate jdbc,DemoJurisdictionCatalog catalog) {
         this.jdbc = jdbc;
+        this.catalog=catalog;
     }
 
     @Transactional
@@ -48,7 +50,7 @@ public class DemoSessionService {
         insertUser(confirmer3Id, sessionId, "Clara Vogel", "confirmador3@legatum.demo", "DE", "CONFIRMER", true);
         insertUser(analystId, sessionId, "Laura Nunes", "analista@legatum.demo", "BR", "ANALYST", true);
         insertUser(operatorId, sessionId, "Rafael Lima", "executor@legatum.demo", "BR", "OPERATOR", true);
-        insertUser(sofiaId, sessionId, "Sofia Almeida", "sofia@legatum.demo", "PT", "BENEFICIARY", true);
+        insertUser(sofiaId, sessionId, "Sofia Almeida", "sofia@legatum.demo", "BR", "BENEFICIARY", true);
         insertUser(instituteId, sessionId, "Instituto Horizonte", "instituto@legatum.demo", "BR", "BENEFICIARY", true);
         insertUser(julienId, sessionId, "Julien Moreau", "julien@legatum.demo", "FR", "BENEFICIARY", true);
         insertUser(foundationId, sessionId, "Fondation Lumière", "lumiere@legatum.demo", "FR", "BENEFICIARY", true);
@@ -100,14 +102,16 @@ public class DemoSessionService {
                 ORDER BY role,email
                 """,(rs,n)->new DemoAccount(rs.getString(1),rs.getString(2),UserRole.valueOf(rs.getString(3))),session);
         var families=jdbc.query("""
-                SELECT w.family_id,p.name,cf.investor_name,cf.bank_name,COALESCE(cf.country_code,CASE p.jurisdiction_code
-                    WHEN 'A' THEN 'BR' WHEN 'B' THEN 'FR' ELSE 'DE' END)
+                SELECT w.family_id,p.name,cf.investor_name,cf.bank_name,
+                    COALESCE(cf.country_code,p.structure_country_code),m.country_name,p.jurisdiction_code,p.currency
                 FROM demo_workflows w JOIN portfolios p ON p.id=w.portfolio_id LEFT JOIN demo_custom_families cf
                     ON cf.session_id=w.session_id AND cf.family_id=w.family_id
+                JOIN demo_country_jurisdictions m ON m.country_code=COALESCE(cf.country_code,p.structure_country_code)
                 WHERE w.session_id=? ORDER BY p.name,w.family_id
                 """,(rs,n)->new CustomDemoFamilyService.Family(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),
+                    rs.getString(6),rs.getString(7).trim(),rs.getString(8).trim(),
                     CustomDemoFamilyService.beneficiaries(jdbc,session,rs.getString(1))),session);
-        return new DemoSession(session,"legatum-demo",staff,families);
+        return new DemoSession(session,"legatum-demo",staff,families,catalog.available());
     }
 
     private void insertUser(UUID id, UUID sessionId, String name, String email, String country, String role, boolean active) {
@@ -124,9 +128,10 @@ public class DemoSessionService {
         var portfolioId = UUID.randomUUID();
         var planId = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO portfolios (id, session_id, investor_id, name, currency, jurisdiction_code)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """, portfolioId, sessionId, investorId, name, currency, rule);
+                INSERT INTO portfolios (id, session_id, investor_id, name, currency, jurisdiction_code,structure_country_code)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, portfolioId, sessionId, investorId, name, currency, rule,
+                switch(rule) { case "A" -> "BR"; case "B" -> "FR"; default -> "DE"; });
         jdbc.update("""
                 INSERT INTO assets (id, session_id, portfolio_id, name, symbol, quantity, unit_price, currency)
                 VALUES (?, ?, ?, ?, ?, ?::numeric, ?::numeric, ?)
@@ -154,7 +159,8 @@ public class DemoSessionService {
                 """, UUID.randomUUID(), sessionId, planId, beneficiaryId, relationship, percentage);
     }
 
-    public record DemoSession(UUID sessionId, String password, List<DemoAccount> accounts,List<CustomDemoFamilyService.Family> families) {}
+    public record DemoSession(UUID sessionId, String password, List<DemoAccount> accounts,
+            List<CustomDemoFamilyService.Family> families,List<DemoJurisdictionCatalog.Country> jurisdictions) {}
     public record DemoAccount(String email, String label, UserRole role) {}
     private record AllocationSeed(UUID beneficiaryId, String relationship, String percentage) {}
 }

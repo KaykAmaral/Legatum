@@ -25,11 +25,13 @@ public class DemoWorkflowService {
     private final JdbcTemplate jdbc;
     private final AuthorizationPolicy authorization;
     private final AuditService audit;
+    private final DemoJurisdictionCatalog catalog;
 
-    DemoWorkflowService(JdbcTemplate jdbc, AuthorizationPolicy authorization, AuditService audit) {
+    DemoWorkflowService(JdbcTemplate jdbc, AuthorizationPolicy authorization, AuditService audit,DemoJurisdictionCatalog catalog) {
         this.jdbc = jdbc;
         this.authorization = authorization;
         this.audit = audit;
+        this.catalog=catalog;
     }
 
     private record Family(String familyId, UUID portfolioId, int stage, String rule) {
@@ -49,12 +51,12 @@ public class DemoWorkflowService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
-    public record AllocationView(String name,String relationship,BigDecimal percentage,UUID id,String email,
+    public record AllocationView(String name,String relationship,BigDecimal percentage,UUID id,String email,String countryCode,
             int submitted,int approved,int rejected) {}
 
     private List<AllocationView> allocations(AuthenticatedUser actor, Family family) {
         return jdbc.query("""
-                SELECT u.full_name,pb.relationship,pb.percentage,u.id,u.email,
+                SELECT u.full_name,pb.relationship,pb.percentage,u.id,u.email,u.country_code,
                     count(d.id),count(d.id) FILTER (WHERE d.status='APPROVED'),count(d.id) FILTER (WHERE d.status='REJECTED')
                 FROM succession_plans sp JOIN plan_beneficiaries pb ON pb.plan_id=sp.id
                 JOIN users u ON u.id=pb.beneficiary_id
@@ -62,7 +64,7 @@ public class DemoWorkflowService {
                 WHERE sp.portfolio_id=? AND sp.session_id=? AND sp.status='ACTIVE' AND (? <> 'BENEFICIARY' OR u.id=?)
                 GROUP BY u.id,pb.id ORDER BY pb.percentage DESC,u.full_name,u.id
                 """,(rs,n)->new AllocationView(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getObject(4,UUID.class),
-                    rs.getString(5),rs.getInt(6),rs.getInt(7),rs.getInt(8)),family.familyId(),
+                    rs.getString(5),rs.getString(6).trim(),rs.getInt(7),rs.getInt(8),rs.getInt(9)),family.familyId(),
                     family.portfolioId(),actor.sessionId(),actor.role().name(),actor.userId());
     }
 
@@ -213,6 +215,13 @@ public class DemoWorkflowService {
                 """,(rs,n)->new EventView(rs.getObject(1,OffsetDateTime.class),rs.getObject(2,OffsetDateTime.class),
                     rs.getObject(3,OffsetDateTime.class),rs.getString(4),rs.getString(5),rs.getString(6)),
                 c.session(),c.family.familyId(),c.id());
+        var rule=jdbc.queryForObject("""
+                SELECT c.rule_explanation,s.code,s.version,b.code,b.version
+                FROM demo_beneficiary_cases c JOIN jurisdiction_rules s ON s.id=c.structure_rule_id
+                JOIN jurisdiction_rules b ON b.id=c.beneficiary_rule_id
+                WHERE c.session_id=? AND c.portfolio_id=? AND c.beneficiary_id=?
+                """,(rs,n)->new RuleView(rs.getString(1),rs.getString(2).trim(),rs.getInt(3),
+                    rs.getString(4).trim(),rs.getInt(5)),c.session(),c.portfolio(),c.id());
         conditions=new Conditions(conditions.confirmations(),conditions.requiredConfirmations(),conditions.alreadyConfirmed(),
                 conditions.requiresReview(),conditions.requiresFiscal(),conditions.fiscalApproved(),conditions.contestOpen(),
                 conditions.deadline(),conditions.periodClosed(),conditions.eligible() && event.acknowledgedAt()!=null
@@ -252,7 +261,7 @@ public class DemoWorkflowService {
         for(int i=0;i<labels.size();i++) timeline.add(new TimelineView(i,labels.get(i),i<stage?"COMPLETED":i==stage?"CURRENT":"PENDING"));
         return new DemoState(c.family.familyId(),c.portfolio(),gross.subtract(debited),assets,c.allocations,documents,Math.min(stage,5),
                 confirmed?"CONFIRMED":"PENDING",progress.analysis(),progress.operationStatus(),progress.operationType(),timeline,
-                progress.rate(),progress.operation(),available,history,c.required(),c.id(),conditions,event);
+                progress.rate(),progress.operation(),available,history,c.required(),c.id(),conditions,event,rule);
     }
 
     @Transactional
@@ -309,6 +318,7 @@ public class DemoWorkflowService {
             if (beneficiaryId == null) {
                 if (item.countryCode() == null || item.dateOfBirth() == null)
                     throw conflict("Informe o país e a data de nascimento do novo beneficiário");
+                catalog.require(item.countryCode());
                 beneficiaryId = UUID.randomUUID();
                 jdbc.update("""
                         INSERT INTO users (id, session_id, full_name, email, country_code, date_of_birth, role, active, password_hash)
@@ -559,7 +569,9 @@ public class DemoWorkflowService {
             String confirmationStatus, String analysisStatus, String operationStatus,
             String operationType, List<TimelineView> timeline, BigDecimal redemptionRate, OperationDetails operation,
             BigDecimal beneficiaryAvailable, List<ActivityView> history, List<String> requiredDocuments, UUID beneficiaryId, Conditions conditions,
-            EventView event) {}
+            EventView event,RuleView rule) {}
+    public record RuleView(String explanation,String structureCode,int structureVersion,
+            String beneficiaryCode,int beneficiaryVersion) {}
     public record EventView(OffsetDateTime reportedAt,OffsetDateTime notifiedAt,OffsetDateTime acknowledgedAt,
             String contactChannel,String receiptStatus,String receiptReason) {}
     public record ActivityView(String actorName, String actorRole, String action, OffsetDateTime occurredAt, String actorEmail) {}

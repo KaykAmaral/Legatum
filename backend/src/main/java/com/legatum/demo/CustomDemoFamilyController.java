@@ -29,13 +29,13 @@ class CustomDemoFamilyController {
     record CreateFamily(@NotBlank @Size(max = 100) String name,
             @NotBlank @Size(max = 150) String investorName,
             @NotBlank @Size(max = 150) String bankName,
-            @NotBlank @Pattern(regexp = "BR|FR|DE") String countryCode,
+            @NotBlank @Pattern(regexp = "[A-Z]{2}") String countryCode,
             @NotNull @DecimalMin("0.01") @Digits(integer = 11, fraction = 2) BigDecimal initialAmount,
             @NotEmpty @Size(max = 30) List<@Valid Beneficiary> beneficiaries) {}
     record Beneficiary(@NotBlank @Size(max = 150) String name,
             @NotBlank @Size(max = 50) String relationship,
             @NotNull @DecimalMin("0.0001") @Digits(integer = 3, fraction = 4) BigDecimal percentage,
-            @Pattern(regexp = "BR|FR|DE") String countryCode,
+            @Pattern(regexp = "[A-Z]{2}") String countryCode,
             @NotNull @Past LocalDate dateOfBirth) {
         Beneficiary(String name, String relationship, BigDecimal percentage) {
             this(name, relationship, percentage, null, null);

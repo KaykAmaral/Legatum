@@ -31,6 +31,11 @@ class SuccessionRepository {
                         result.getInt("contest_period_hours")), code, occurredAt).stream().findFirst();
     }
 
+    int requiredDocuments(UUID ruleId) {
+        return jdbc.queryForObject("SELECT COALESCE((configuration->>'requiredDocumentCount')::integer, CASE code WHEN 'A' THEN 5 WHEN 'B' THEN 3 WHEN 'C' THEN 2 ELSE NULL END) FROM jurisdiction_rules WHERE id=?",
+                Integer.class,ruleId);
+    }
+
     void insertEvent(
             UUID id,
             UUID sessionId,

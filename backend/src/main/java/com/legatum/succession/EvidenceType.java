@@ -18,7 +18,7 @@ public enum EvidenceType {
     }
 
     public static List<EvidenceType> forCount(int count) {
-        if(count!=2 && count!=3 && count!=5) throw new IllegalArgumentException("Conjunto documental inválido");
+        if(count<2 || count>5) throw new IllegalArgumentException("Conjunto documental inválido");
         return ORDERED.subList(0,count);
     }
 }

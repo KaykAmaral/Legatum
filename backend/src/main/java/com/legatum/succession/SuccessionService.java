@@ -290,7 +290,7 @@ public class SuccessionService {
                     allocation.id(),
                     ruleId,
                     amount,
-                    EvidenceType.forJurisdiction(snapshot.jurisdictionCode()).size(),
+                    repository.requiredDocuments(ruleId),
                     json(allocation));
             notifications.insert(UUID.randomUUID(), sessionId, allocation.beneficiaryId(), caseId);
             var currentTime = OffsetDateTime.now(ZoneOffset.UTC);

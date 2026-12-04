@@ -122,7 +122,7 @@ class DemoWorkflowController {
     record AllocationItem(@NotBlank @Size(max = 150) String name,
             @NotBlank @Size(max = 50) String relationship,
             @NotNull @DecimalMin("0.0001") @Digits(integer=3,fraction=4) BigDecimal percentage,
-            @jakarta.validation.constraints.Pattern(regexp="BR|FR|DE") String countryCode,
+            @jakarta.validation.constraints.Pattern(regexp="[A-Z]{2}") String countryCode,
             @jakarta.validation.constraints.Past LocalDate dateOfBirth) {
         AllocationItem(String name,String relationship,BigDecimal percentage) {
             this(name,relationship,percentage,null,null);
