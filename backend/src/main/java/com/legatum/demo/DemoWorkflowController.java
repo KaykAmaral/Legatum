@@ -113,6 +113,30 @@ class DemoWorkflowController {
         return workflows.operate(actor,familyId,beneficiaryId,true);
     }
 
+    @PostMapping("/operation/d9/prepare")
+    DemoWorkflowService.D9Intent prepareD9(@AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable String familyId,@RequestParam UUID beneficiaryId,
+            @RequestBody(required=false) D9PrepareRequest request) {
+        return workflows.prepareD9(actor,familyId,beneficiaryId,request==null?null:request.recipientWallet());
+    }
+
+    @PostMapping("/operation/d9/settle")
+    DemoWorkflowService.D9Intent settleD9(@AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable String familyId,@RequestParam UUID beneficiaryId) {
+        return workflows.settleD9(actor,familyId,beneficiaryId);
+    }
+
+    @GetMapping("/operation/d9/intent")
+    DemoWorkflowService.D9Intent d9Intent(@AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable String familyId,@RequestParam UUID beneficiaryId) {
+        return workflows.d9Intent(actor,familyId,beneficiaryId);
+    }
+    @GetMapping("/operation/d9/availability")
+    boolean d9Available(@AuthenticationPrincipal AuthenticatedUser actor) {
+        return workflows.d9Available(actor);
+    }
+    record D9PrepareRequest(String recipientWallet) {}
+
     record AssetRequest(@NotBlank @Size(max = 150) String name,
             @NotBlank @Size(max = 20) String symbol,
             @NotNull @DecimalMin("0.01") BigDecimal quantity,

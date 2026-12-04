@@ -14,6 +14,26 @@ permissions:
   contents: read
 
 jobs:
+  d9:
+    name: Contrato D9
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: d9
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: d9/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest

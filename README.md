@@ -45,6 +45,7 @@ o [manual da demonstração](docs/demo-guide.md) antes de avaliar os fluxos.
 - contestação com bloqueio da operação afetada;
 - portabilidade e resgate simulados por beneficiário, com autorização e execução separadas;
 - trilha de auditoria encadeada por SHA-256 e relatório consolidado;
+- módulo D9 opcional com contrato regulado e conciliação de transferência em rede de teste, ainda sem implantação pública verificada;
 - demonstração responsiva com três famílias iniciais, cadastro de famílias e cinco papéis.
 
 O encadeamento SHA-256 permite verificar continuidade e adulterações na trilha

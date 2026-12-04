@@ -26,12 +26,14 @@ public class DemoWorkflowService {
     private final AuthorizationPolicy authorization;
     private final AuditService audit;
     private final DemoJurisdictionCatalog catalog;
+    private final D9GatewayClient d9;
 
-    DemoWorkflowService(JdbcTemplate jdbc, AuthorizationPolicy authorization, AuditService audit,DemoJurisdictionCatalog catalog) {
+    DemoWorkflowService(JdbcTemplate jdbc, AuthorizationPolicy authorization, AuditService audit,DemoJurisdictionCatalog catalog,D9GatewayClient d9) {
         this.jdbc = jdbc;
         this.authorization = authorization;
         this.audit = audit;
         this.catalog=catalog;
+        this.d9=d9;
     }
 
     private record Family(String familyId, UUID portfolioId, int stage, String rule) {
@@ -261,7 +263,7 @@ public class DemoWorkflowService {
         for(int i=0;i<labels.size();i++) timeline.add(new TimelineView(i,labels.get(i),i<stage?"COMPLETED":i==stage?"CURRENT":"PENDING"));
         return new DemoState(c.family.familyId(),c.portfolio(),gross.subtract(debited),assets,c.allocations,documents,Math.min(stage,5),
                 confirmed?"CONFIRMED":"PENDING",progress.analysis(),progress.operationStatus(),progress.operationType(),timeline,
-                progress.rate(),progress.operation(),available,history,c.required(),c.id(),conditions,event,rule);
+                progress.rate(),progress.operation(),available,history,c.required(),c.id(),conditions,event,rule,d9Intent(c));
     }
 
     @Transactional
@@ -497,6 +499,8 @@ public class DemoWorkflowService {
         requireRole(actor,UserRole.OPERATOR);
         var c=select(actor,familyId,person,true);
         var state=view(c);
+        if(execute && (d9.enabled() || d9Intent(c)!=null))
+            throw conflict("Esta operação foi preparada para D9; use a confirmação regulada");
         if(!(execute?"AUTHORIZED":"REQUESTED").equals(state.operationStatus()))
             throw conflict("O estado da operação mudou. Atualize os processos");
         if(!state.conditions().eligible() || state.operation()==null || state.operation().amount().compareTo(state.beneficiaryAvailable())>0 || state.operation().amount().compareTo(state.totalValue())>0)
@@ -507,18 +511,120 @@ public class DemoWorkflowService {
         return state(actor,familyId,c.id());
     }
 
+    public record D9Intent(UUID id,String status,String operationType,BigDecimal amount,String currency,
+            String structureCountry,String beneficiaryCountry,String rejectionCode,String rejectionReason,
+            String transactionReference,String recipientWallet) {}
+
+    @Transactional
+    public D9Intent prepareD9(AuthenticatedUser actor,String familyId,UUID person) {
+        return prepareD9(actor,familyId,person,null);
+    }
+
+    @Transactional
+    public D9Intent prepareD9(AuthenticatedUser actor,String familyId,UUID person,String recipientWallet) {
+        requireRole(actor,UserRole.OPERATOR);
+        var c=select(actor,familyId,person,true);
+        var state=view(c);
+        var existing=d9Intent(c);
+        if(existing!=null) return existing;
+        if(!"AUTHORIZED".equals(state.operationStatus()) || !state.conditions().eligible()
+                || state.operation()==null || state.operation().amount().compareTo(state.beneficiaryAvailable())>0
+                || state.operation().amount().compareTo(state.totalValue())>0)
+            throw conflict("A operação não está autorizada ou as condições mudaram");
+        if("PORTABILITY".equals(state.operationType()) &&
+                (recipientWallet==null || !recipientWallet.matches("0x[0-9a-fA-F]{40}")))
+            throw conflict("Informe uma carteira de destino válida e aprovada no D9");
+        jdbc.update("""
+                INSERT INTO d9_transfer_intents(session_id,portfolio_id,beneficiary_id,operation_type,
+                    amount,currency,structure_country,beneficiary_country,structure_rule_id,beneficiary_rule_id,recipient_wallet)
+                SELECT c.session_id,c.portfolio_id,c.beneficiary_id,c.operation_type,c.operation_amount,
+                    p.currency,c.structure_country_code,c.beneficiary_country_code,c.structure_rule_id,c.beneficiary_rule_id,?
+                FROM demo_beneficiary_cases c JOIN portfolios p ON p.session_id=c.session_id AND p.id=c.portfolio_id
+                WHERE c.session_id=? AND c.portfolio_id=? AND c.beneficiary_id=? AND c.operation_status='AUTHORIZED'
+                """,recipientWallet,c.session(),c.portfolio(),c.id());
+        activity(c,"Preparou operação para integração D9");
+        return d9Intent(c);
+    }
+
+    @Transactional(readOnly=true)
+    public D9Intent d9Intent(AuthenticatedUser actor,String familyId,UUID person) {
+        requireRole(actor,UserRole.OPERATOR);
+        return d9Intent(select(actor,familyId,person,false));
+    }
+
+    public boolean d9Available(AuthenticatedUser actor) {
+        requireRole(actor,UserRole.OPERATOR);
+        return d9.enabled();
+    }
+
+    private D9Intent d9Intent(Case c) {
+        return jdbc.query("""
+                SELECT id,status,operation_type,amount,currency,structure_country,beneficiary_country,
+                    rejection_code,rejection_reason,transaction_reference,recipient_wallet
+                FROM d9_transfer_intents WHERE session_id=? AND portfolio_id=? AND beneficiary_id=?
+                """,(rs,n)->new D9Intent(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),
+                    rs.getBigDecimal(4),rs.getString(5).trim(),rs.getString(6).trim(),rs.getString(7).trim(),
+                    rs.getString(8),rs.getString(9),rs.getString(10),rs.getString(11)),c.session(),c.portfolio(),c.id())
+                .stream().findFirst().orElse(null);
+    }
+
+    @Transactional
+    public D9Intent settleD9(AuthenticatedUser actor,String familyId,UUID person) {
+        requireRole(actor,UserRole.OPERATOR);
+        var c=select(actor,familyId,person,true);
+        var intent=d9Intent(c);
+        if(intent==null) throw conflict("Prepare a operação D9 antes de enviar");
+        if("CONFIRMED".equals(intent.status())) return intent;
+        var state=view(c);
+        if(!"AUTHORIZED".equals(state.operationStatus()) || !state.conditions().eligible()
+                || state.operation()==null || state.operation().amount().compareTo(intent.amount())!=0
+                || intent.amount().compareTo(state.beneficiaryAvailable())>0
+                || intent.amount().compareTo(state.totalValue())>0)
+            throw conflict("As condições ou a parcela disponível mudaram");
+        var transfer=new D9GatewayClient.Transfer(intent.id(),intent.operationType(),intent.amount().toPlainString(),
+                intent.currency(),intent.structureCountry(),intent.beneficiaryCountry(),intent.recipientWallet());
+        var result="SUBMITTED".equals(intent.status()) || "RECONCILIATION_REQUIRED".equals(intent.status())
+                ? d9.reconcile(transfer,intent.transactionReference()) : d9.submit(transfer);
+        if("BLOCKED".equals(result.status())) {
+            jdbc.update("""
+                UPDATE d9_transfer_intents SET status='BLOCKED',rejection_code=?,rejection_reason=?,updated_at=NOW()
+                WHERE id=?
+                """,result.code(),result.reason(),intent.id());
+            activity(c,"D9 bloqueou a operação",Map.of("código",result.code()));
+        } else if("CONFIRMED".equals(result.status())) {
+            jdbc.update("""
+                UPDATE d9_transfer_intents SET status='CONFIRMED',transaction_reference=?,
+                    rejection_code=NULL,rejection_reason=NULL,updated_at=NOW() WHERE id=?
+                """,result.transactionReference(),intent.id());
+            jdbc.update("UPDATE demo_beneficiary_cases SET operation_status='EXECUTED',legacy_revalidation=FALSE WHERE session_id=? AND portfolio_id=? AND beneficiary_id=?",
+                    c.session(),c.portfolio(),c.id());
+            activity(c,"D9 confirmou a operação",Map.of("transação",result.transactionReference(),"operação",intent.id().toString()));
+        } else {
+            jdbc.update("""
+                UPDATE d9_transfer_intents SET status=?,transaction_reference=COALESCE(?,transaction_reference),
+                    rejection_code=NULL,rejection_reason=NULL,updated_at=NOW() WHERE id=?
+                ""","PENDING".equals(result.status())?"SUBMITTED":result.status(),result.transactionReference(),intent.id());
+            activity(c,"Aguardando confirmação D9",Map.of("operação",intent.id().toString()));
+        }
+        return d9Intent(c);
+    }
+
     public record PendingOperation(String familyId,String familyName,UUID beneficiaryId,String beneficiaryName,
-            String currency,String operationStatus,String operationType,BigDecimal amount) {}
+            String currency,String operationStatus,String operationType,BigDecimal amount,
+            String d9Status,String d9Reference,String d9Reason) {}
     @Transactional(readOnly=true)
     public List<PendingOperation> pending(AuthenticatedUser actor) {
         requireRole(actor,UserRole.OPERATOR);
         return jdbc.query("""
-                SELECT w.family_id,p.name,u.id,u.full_name,p.currency,c.operation_status,c.operation_type,c.operation_amount
+                SELECT w.family_id,p.name,u.id,u.full_name,p.currency,c.operation_status,c.operation_type,c.operation_amount,
+                    d.status,d.transaction_reference,d.rejection_reason
                 FROM demo_beneficiary_cases c JOIN demo_workflows w ON w.portfolio_id=c.portfolio_id
                 JOIN portfolios p ON p.id=w.portfolio_id JOIN users u ON u.id=c.beneficiary_id
+                LEFT JOIN d9_transfer_intents d ON d.session_id=c.session_id AND d.portfolio_id=c.portfolio_id
+                    AND d.beneficiary_id=c.beneficiary_id
                 WHERE c.session_id=? AND c.operation_status IN ('REQUESTED','AUTHORIZED') ORDER BY p.name,u.full_name
                 """,(rs,n)->new PendingOperation(rs.getString(1),rs.getString(2),rs.getObject(3,UUID.class),rs.getString(4),
-                    rs.getString(5),rs.getString(6),rs.getString(7),rs.getBigDecimal(8)),actor.sessionId());
+                    rs.getString(5),rs.getString(6),rs.getString(7),rs.getBigDecimal(8),rs.getString(9),rs.getString(10),rs.getString(11)),actor.sessionId());
     }
 
     private void activity(Case c,String action) { activity(c,action,Map.of()); }
@@ -569,7 +675,7 @@ public class DemoWorkflowService {
             String confirmationStatus, String analysisStatus, String operationStatus,
             String operationType, List<TimelineView> timeline, BigDecimal redemptionRate, OperationDetails operation,
             BigDecimal beneficiaryAvailable, List<ActivityView> history, List<String> requiredDocuments, UUID beneficiaryId, Conditions conditions,
-            EventView event,RuleView rule) {}
+            EventView event,RuleView rule,D9Intent d9) {}
     public record RuleView(String explanation,String structureCode,int structureVersion,
             String beneficiaryCode,int beneficiaryVersion) {}
     public record EventView(OffsetDateTime reportedAt,OffsetDateTime notifiedAt,OffsetDateTime acknowledgedAt,

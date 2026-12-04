@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.Mockito.when;
 import com.legatum.auth.AuthenticatedUser;
 import com.legatum.auth.UserRole;
 
@@ -21,6 +23,7 @@ class DemoWorkflowIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired DemoSessionMaintenance maintenance;
     @Autowired com.legatum.audit.AuditService audit;
+    @MockitoBean D9GatewayClient d9;
 
     private AuthenticatedUser actor(UUID session, String email, UserRole role) {
         UUID id = jdbc.queryForObject("SELECT id FROM users WHERE session_id = ? AND email = ?", UUID.class, session, email);
@@ -220,7 +223,32 @@ class DemoWorkflowIntegrationTest {
             workflows.requestOperation(person,family,new DemoWorkflowController.OperationRequest("REDEMPTION",BigDecimal.TEN,null));
         }
         assertEquals(2,workflows.pending(operator).size());
-        for(var person:java.util.List.of(miguel,sofia)) {
+        workflows.operate(operator,family,miguel.userId(),false);
+        var prepared=workflows.prepareD9(operator,family,miguel.userId());
+        assertEquals("PREPARED",prepared.status());
+        assertEquals(prepared.id(),workflows.prepareD9(operator,family,miguel.userId()).id());
+        assertEquals("BR",prepared.structureCountry());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                ()->workflows.prepareD9(owner,family,miguel.userId()));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                ()->workflows.operate(operator,family,miguel.userId(),true));
+        assertEquals("AUTHORIZED",workflows.state(operator,family,miguel.userId()).operationStatus());
+        when(d9.submit(org.mockito.ArgumentMatchers.any())).thenReturn(
+                new D9GatewayClient.Result("BLOCKED",null,"WALLET_NOT_APPROVED","Carteira não aprovada"),
+                new D9GatewayClient.Result("PENDING","0x"+"a".repeat(64),null,null));
+        assertEquals("BLOCKED",workflows.settleD9(operator,family,miguel.userId()).status());
+        assertEquals("Carteira não aprovada",workflows.d9Intent(operator,family,miguel.userId()).rejectionReason());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                ()->workflows.operate(operator,family,miguel.userId(),true));
+        assertEquals("AUTHORIZED",workflows.state(operator,family,miguel.userId()).operationStatus());
+        assertEquals("SUBMITTED",workflows.settleD9(operator,family,miguel.userId()).status());
+        assertEquals("AUTHORIZED",workflows.state(operator,family,miguel.userId()).operationStatus());
+        when(d9.reconcile(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(new D9GatewayClient.Result("CONFIRMED","0x"+"a".repeat(64),null,null));
+        assertEquals("CONFIRMED",workflows.settleD9(operator,family,miguel.userId()).status());
+        assertEquals("EXECUTED",workflows.state(operator,family,miguel.userId()).operationStatus());
+        assertEquals("CONFIRMED",workflows.settleD9(operator,family,miguel.userId()).status());
+        for(var person:java.util.List.of(sofia)) {
             workflows.operate(operator,family,person.userId(),false);
             var state=workflows.operate(operator,family,person.userId(),true);
             assertTrue(state.timeline().stream().allMatch(s->s.status().equals("COMPLETED")));
@@ -228,7 +256,7 @@ class DemoWorkflowIntegrationTest {
         }
         var finalState=workflows.state(miguel,family);
         assertEquals(0,new BigDecimal("100000").compareTo(finalState.totalValue()));
-        assertTrue(finalState.history().stream().anyMatch(e->"Executou a operação".equals(e.action()) && e.occurredAt()!=null));
+        assertTrue(finalState.history().stream().anyMatch(e->"D9 confirmou a operação".equals(e.action()) && e.occurredAt()!=null));
         assertTrue(workflows.pending(operator).isEmpty());
         assertTrue(audit.verify(session).valid());
     }

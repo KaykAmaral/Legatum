@@ -60,7 +60,7 @@ test('acompanha o mesmo processo nos cinco perfis até o débito', async ({ page
   await profile(/^Operador/)
   await button(/◇ Processos/).click()
   await button('Autorizar operação').click()
-  await button('Confirmar execução').click()
+  await button('Confirmar execução demonstrativa').click()
   await expect(page.getByText('Nenhuma solicitação pendente.')).toBeVisible()
   await profile(/Beneficiário.*Miguel Almeida/)
   await expect(page.getByText(/40\.300,00/)).toBeVisible()
