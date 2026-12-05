@@ -128,6 +128,10 @@ Veja a lista completa e seu impacto em [limitações](docs/limitations.md).
 
 ## Documentação
 
+- [Diagramas de classes e componentes](docs/architecture/components.md)
+- [Banco de dados e relações](docs/requirements/mer-v1.md)
+- [Ferramentas, hospedagem e operação](docs/architecture/hosting.md)
+
 - [Índice técnico](docs/README.md)
 - [Manual da demonstração](docs/demo-guide.md)
 - [Matriz de rastreabilidade do D-6](docs/validation/traceability.md)

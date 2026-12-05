@@ -24,6 +24,9 @@ evidências e decisões necessárias para avaliação e manutenção.
 
 ## Arquitetura
 
+- [Componentes e diagramas de classes](architecture/components.md)
+- [Ferramentas, hospedagem e operação](architecture/hosting.md)
+
 - [Autenticação e autorização](architecture/authentication-authorization.md)
 - [CI/CD](architecture/ci-cd.md)
 - [Patrimônio e fotografias](architecture/portfolio-snapshots.md)

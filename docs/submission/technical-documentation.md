@@ -27,6 +27,10 @@ para observar a mesma família por outro papel e “Sair” para encerrar a sess
 Cada visitante recebe dados isolados por 24 horas. O primeiro acesso pode ser
 mais lento porque o backend usa um plano gratuito que adormece quando ocioso.
 
+## Arquitetura detalhada
+
+A representação das 26 tabelas e suas relações está no [modelo de dados](../requirements/mer-v1.md). As dependências entre controllers, serviços e repositórios estão nos [diagramas de classes](../architecture/components.md). O [inventário de ferramentas e hospedagem](../architecture/hosting.md) apresenta versões declaradas, provedores e fluxo de publicação.
+
 ## Tecnologias
 
 Frontend em React 19, TypeScript, Vite e Tailwind CSS. Backend em Java 21,
