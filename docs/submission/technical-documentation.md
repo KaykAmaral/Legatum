@@ -74,11 +74,7 @@ da submissão.
 
 ## Uso de inteligência artificial
 
-Foi utilizado exclusivamente ChatGPT/Codex, da OpenAI, para apoio ao
-planejamento, arquitetura, escrita e revisão de código, testes, documentação e
-para geração de toda a identidade visual e imagens do site. O responsável Kayk
-Eduardo Stedano Amaral revisou e aprovou a entrega. O MVP não chama IA durante a
-execução; o assistente da EP16 permanece pós-MVP.
+ChatGPT e OpenAI Codex, da OpenAI, apoiaram o planejamento, o design e a implementação de partes relevantes do sistema, incluindo código, testes, infraestrutura e documentação. Conforme informado pelo responsável, Gemini, Gemini TTS e Google Flow com Veo 3.1 Lite, da Google, foram usados na análise visual e na preparação de narração e animações do vídeo pitch. O MVP não utiliza modelos de IA em tempo de execução. Finalidades, limites, responsabilidades e conferências pendentes constam na [declaração completa](../references/ai-usage.md).
 
 ## Responsável e links
 

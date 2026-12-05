@@ -41,7 +41,8 @@ nos arquivos de resolução das respectivas ferramentas.
 | Vercel | hospedagem do frontend |
 | Render | hospedagem do backend |
 | Neon | PostgreSQL gerenciado |
-| ChatGPT/Codex | desenvolvimento assistido e geração visual |
+| ChatGPT e OpenAI Codex | desenvolvimento assistido e geração visual |
+| Gemini, Gemini TTS e Google Flow com Veo 3.1 Lite | apoio audiovisual ao vídeo pitch, conforme confirmação do responsável |
 
 Os serviços hospedados são utilizados segundo seus termos de serviço; não são
 redistribuídos como componentes do código. A declaração específica de IA está

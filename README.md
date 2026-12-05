@@ -136,6 +136,10 @@ Veja a lista completa e seu impacto em [limitações](docs/limitations.md).
 - [Texto para a plataforma do Hacklab](docs/submission/technical-documentation.md)
 - [Backlog](docs/issues/README.md)
 
+## Uso de Inteligência Artificial
+
+O desenvolvimento do Legatum contou com ChatGPT e OpenAI Codex (OpenAI), e a preparação do vídeo pitch contou com Gemini, Gemini TTS e Google Flow com Veo 3.1 Lite (Google), conforme informado pelo responsável. O Codex participou diretamente da implementação do sistema. A aplicação entregue não utiliza modelos de IA durante a execução. Veja a [declaração completa](docs/references/ai-usage.md), com finalidades, responsabilidades, limites e pendências de verificação.
+
 ## Equipe
 
 **Kayk Eduardo Stedano Amaral** — responsável pelo projeto, pelas decisões,
