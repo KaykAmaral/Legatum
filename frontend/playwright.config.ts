@@ -18,6 +18,7 @@ export default defineConfig({
   webServer: [
     {
       command: 'java -jar ../backend/target/'+jar+' --server.port=18087 --server.address=127.0.0.1',
+      env: { APP_ALLOWED_ORIGINS: 'http://127.0.0.1:15173' },
       url: 'http://127.0.0.1:18087/actuator/health',
       timeout: 240_000,
     },
